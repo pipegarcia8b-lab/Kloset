@@ -1,6 +1,6 @@
 // Copia de seguridad: un solo archivo de texto, una línea JSON por prenda con
 // su foto adentro. Es .txt porque Android deja compartir .txt a Drive, y .zip no.
-import { TIPOS, COLORES, PATRONES, OCASIONES, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
+import { TIPOS, COLORES, PATRONES, ocasionesAlDia, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
 
 const aDataUrl = (b) => new Promise((ok, mal) => {
   const l = new FileReader();
@@ -39,7 +39,7 @@ function limpiar(d) {
       borrador: !!d.borrador, revisar: !!d.revisar, foto: pendiente ? 'pendiente' : 'lista', fondoListo: !!d.fondoListo, intentos: 0,
       tipo: una(d.tipo, TIPOS), color: una(d.color, COLORES), color2: una(d.color2, COLORES), colorTocado: !!d.colorTocado,
       patron: una(d.patron, PATRONES, 'liso'), abrigo: una(d.abrigo, ABRIGO), ajuste: una(d.ajuste, AJUSTE),
-      ocasiones: Array.isArray(d.ocasiones) ? d.ocasiones.filter((o) => una(o, OCASIONES)) : [],
+      ocasiones: ocasionesAlDia(d.ocasiones),
       estado: una(d.estado, ESTADOS, 'disponible'), marca: texto(d.marca), talla: texto(d.talla), precio: numero(d.precio),
       usos: numero(d.usos) ?? 0, ultimoUso: numero(d.ultimoUso),
     },

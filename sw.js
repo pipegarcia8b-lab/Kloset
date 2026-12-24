@@ -1,6 +1,6 @@
 // Deja la app disponible sin internet y activa los varios núcleos del quitafondos.
 // VERSION la escribe scripts/version.mjs: cambia cuando cambia algún archivo.
-const VERSION = '6adfeeac72';
+const VERSION = '4fc38ab2d1';
 const ARCHIVOS = [
   './', 'manifest.webmanifest',
   'app/app.js', 'app/base.js', 'app/catalogo.js', 'app/copia.js', 'app/estilo.css', 'app/recorte.js', 'app/recorte-worker.js',
