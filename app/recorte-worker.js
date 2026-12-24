@@ -1,6 +1,6 @@
 // Quita el fondo dentro del celular. La foto nunca sale de este archivo.
 import * as ort from '../vendor/onnxruntime/ort.wasm.min.mjs';
-import { MODELOS, coloresDe } from './catalogo.js';
+import { MODELO, coloresDe } from './catalogo.js';
 
 const RAIZ = new URL('../', import.meta.url).href;
 const MOTOR = { archivo: 'vendor/onnxruntime/ort-wasm-simd-threaded.wasm', bytes: 14848852 };
@@ -10,7 +10,7 @@ ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardw
 ort.env.wasm.wasmPaths = RAIZ + 'vendor/onnxruntime/';
 ort.env.logLevel = 'error';
 
-let cargado = null; // { modelo, sesion }
+let sesion = null;
 
 async function traer({ archivo, bytes }, avance) {
   const url = RAIZ + archivo;
@@ -37,11 +37,9 @@ async function traer({ archivo, bytes }, avance) {
   return datos.buffer;
 }
 
-async function preparar(modelo, informar) {
-  if (cargado?.modelo === modelo) return 0;
-  await cargado?.sesion.release();
-  cargado = null;
-  const m = MODELOS[modelo];
+async function preparar(informar) {
+  if (sesion) return;
+  const m = MODELO;
   const total = m.bytes + MOTOR.bytes;
   let a = 0, b = 0;
   const avance = () => informar({ fase: 'descarga', parte: (a + b) / total, mb: Math.round(total / 1e6) });
@@ -52,12 +50,9 @@ async function preparar(modelo, informar) {
   ort.env.wasm.wasmBinary ??= await baja(MOTOR, (n) => { a = n; });
   const datos = await baja(m, (n) => { b = n; });
   informar({ fase: 'preparar' });
-  const t = performance.now();
-  const sesion = await ort.InferenceSession.create(new Uint8Array(datos), {
+  sesion = await ort.InferenceSession.create(new Uint8Array(datos), {
     executionProviders: ['wasm'], graphOptimizationLevel: 'all', enableCpuMemArena: false,
   });
-  cargado = { modelo, sesion };
-  return performance.now() - t;
 }
 
 function lienzo(w, h) {
@@ -67,32 +62,23 @@ function lienzo(w, h) {
   return [c, g];
 }
 
-async function mascara(foto, modelo) {
-  const n = MODELOS[modelo].lado;
+async function mascara(foto) {
+  const n = MODELO.lado;
   const [, g] = lienzo(n, n);
   g.drawImage(foto, 0, 0, n, n);
   const px = g.getImageData(0, 0, n, n).data;
   const total = n * n;
   const x = new Float32Array(3 * total);
-  if (modelo === 'rapido') {
-    let max = 1;
-    for (let i = 0; i < px.length; i++) if (i % 4 !== 3 && px[i] > max) max = px[i];
-    const media = [0.485, 0.456, 0.406], desv = [0.229, 0.224, 0.225];
-    for (let i = 0; i < total; i++)
-      for (let c = 0; c < 3; c++) x[c * total + i] = (px[i * 4 + c] / max - media[c]) / desv[c];
-  } else {
-    for (let i = 0; i < total; i++)
-      for (let c = 0; c < 3; c++) x[c * total + i] = (px[i * 4 + c] - 128) / 256;
-  }
-  const { sesion } = cargado;
+  let tope = 1;
+  for (let i = 0; i < px.length; i++) if (i % 4 !== 3 && px[i] > tope) tope = px[i];
+  const media = [0.485, 0.456, 0.406], desv = [0.229, 0.224, 0.225];
+  for (let i = 0; i < total; i++)
+    for (let c = 0; c < 3; c++) x[c * total + i] = (px[i * 4 + c] / tope - media[c]) / desv[c];
   const entrada = new ort.Tensor('float32', x, [1, 3, n, n]);
   const salida = await sesion.run({ [sesion.inputNames[0]]: entrada }, [sesion.outputNames[0]]);
   const y = salida[sesion.outputNames[0]].data;
-  let min = 0, max = 1;
-  if (modelo === 'rapido') {
-    min = Infinity; max = -Infinity;
-    for (const v of y) { if (v < min) min = v; if (v > max) max = v; }
-  }
+  let min = Infinity, max = -Infinity;
+  for (const v of y) { if (v < min) min = v; if (v > max) max = v; }
   const alfa = new Uint8ClampedArray(total);
   // Endurece un poco el borde para que no quede un halo del fondo.
   for (let i = 0; i < total; i++) alfa[i] = (((y[i] - min) / (max - min || 1)) - 0.15) / 0.7 * 255;
@@ -139,37 +125,23 @@ function limpiar(alfa, n) {
   return { mayor, caja: [x0, y0, x1 + 1, y1 + 1] };
 }
 
-async function recortar({ foto: archivo, modelo }, informar) {
+async function recortar(archivo, informar) {
   const foto = await createImageBitmap(archivo);
   const { width: w, height: h } = foto;
   const [c, g] = lienzo(w, h);
   g.drawImage(foto, 0, 0);
-  const tiempos = { preparar: 0, recortar: 0 };
-  let caja;
-
-  // Si ya viene recortada desde otra herramienta (PNG transparente), no hace falta el modelo.
-  const [, gm] = lienzo(256, 256);
-  gm.drawImage(foto, 0, 0, 256, 256);
-  const mini = gm.getImageData(0, 0, 256, 256).data;
-  const alfaMini = new Uint8ClampedArray(256 * 256).map((_, i) => mini[i * 4 + 3]);
-  if (alfaMini.reduce((s, v) => s + (v < 20), 0) > 256 * 256 * 0.02) {
-    caja = limpiar(alfaMini, 256).caja.map((v) => v / 256);
-  } else {
-    tiempos.preparar = await preparar(modelo, informar);
-    informar({ fase: 'recortar' });
-    const t = performance.now();
-    const { alfa, n } = await mascara(foto, modelo);
-    const { mayor, caja: k } = limpiar(alfa, n);
-    if (mayor < n * n * 0.01) { foto.close(); throw new Error('vacio'); }
-    caja = k.map((v) => v / n);
-    const [cm, gma] = lienzo(n, n);
-    const im = gma.createImageData(n, n);
-    for (let i = 0; i < alfa.length; i++) im.data[i * 4 + 3] = alfa[i];
-    gma.putImageData(im, 0, 0);
-    g.globalCompositeOperation = 'destination-in';
-    g.drawImage(cm, 0, 0, w, h);
-    tiempos.recortar = performance.now() - t;
-  }
+  await preparar(informar);
+  informar({ fase: 'recortar' });
+  const { alfa, n } = await mascara(foto);
+  const { mayor, caja: k } = limpiar(alfa, n);
+  if (mayor < n * n * 0.01) { foto.close(); throw new Error('vacio'); }
+  const caja = k.map((v) => v / n);
+  const [cm, gma] = lienzo(n, n);
+  const im = gma.createImageData(n, n);
+  for (let i = 0; i < alfa.length; i++) im.data[i * 4 + 3] = alfa[i];
+  gma.putImageData(im, 0, 0);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(cm, 0, 0, w, h);
   foto.close();
 
   const [bx, by] = [caja[0] * w, caja[1] * h];
@@ -185,7 +157,7 @@ async function recortar({ foto: archivo, modelo }, informar) {
   gf.fillRect(0, 0, LADO_FINAL, LADO_FINAL);
   gf.drawImage(c, bx, by, bw, bh, (LADO_FINAL - bw * e) / 2, (LADO_FINAL - bh * e) / 2, bw * e, bh * e);
   const recorte = await f.convertToBlob({ type: 'image/webp', quality: 0.85 });
-  return { recorte, ...colores, tiempos, hilos: ort.env.wasm.numThreads };
+  return { recorte, ...colores };
 }
 
 self.onmessage = async ({ data }) => {

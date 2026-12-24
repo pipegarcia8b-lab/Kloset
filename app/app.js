@@ -1,6 +1,6 @@
-import { TIPOS, COLORES, PATRONES, OCASIONES, ABRIGO, AJUSTE, ESTADOS, MODELOS } from './catalogo.js';
+import { TIPOS, COLORES, PATRONES, OCASIONES, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
 import * as base from './base.js';
-import { quitarFondo, borrarModelo, apagarMotor, achicar, cuadrar, girar } from './recorte.js';
+import { quitarFondo, borrarModelosViejos, achicar, acomodar, girar } from './recorte.js';
 import { crearCopia, leerCopia } from './copia.js';
 
 const $ = (s) => document.querySelector(s);
@@ -26,7 +26,7 @@ const prendas = new Map();
 const urls = new Map(); // id -> URL de la foto que se muestra
 const avances = new Map(); // id -> texto de avance del recorte
 const filtro = { tipo: '', color: '', ocasion: '', estado: '' };
-const ajustes = { modelo: 'detallado', ultimaCopia: null, cambio: null };
+const ajustes = { ultimaCopia: null, cambio: null };
 let instalar = null;
 let copiaLista = null;
 
@@ -76,35 +76,53 @@ $('#con-camara').onclick = () => { $('#hoja').close(); $('#entrada-camara').clic
 $('#con-galeria').onclick = () => { $('#hoja').close(); $('#entrada-galeria').click(); };
 for (const entrada of [$('#entrada-camara'), $('#entrada-galeria')]) {
   entrada.onchange = async () => {
-    const archivo = entrada.files[0];
+    const archivos = [...entrada.files];
     entrada.value = '';
-    if (archivo) await agregar(archivo);
+    await agregar(archivos);
   };
 }
 
-async function agregar(archivo) {
-  let original;
-  try { original = await achicar(archivo); } catch { return avisar('No se pudo abrir esa foto. Prueba con otra.'); }
+async function agregar(archivos) {
+  const nuevas = [];
+  let malas = 0;
+  for (const [i, archivo] of archivos.entries()) {
+    if (archivos.length > 1) avisar(`Agregando ${i + 1} de ${archivos.length}`);
+    try { nuevas.push(await agregarUna(archivo)); } catch (e) {
+      if (e?.name === 'QuotaExceededError') return pintar(); // guardar() ya avisó
+      console.warn(e);
+      malas++;
+    }
+  }
+  if (nuevas.length === 1 && !malas) location.hash = '#/prenda/' + nuevas[0].id;
+  else if (nuevas.length) {
+    location.hash = '#/';
+    pintar();
+    avisar(`${nuevas.length === 1 ? '1 prenda agregada' : nuevas.length + ' prendas agregadas'}. Toca cada una para completarla.${malas ? ` No se pudieron abrir ${malas}.` : ''}`);
+  } else if (malas) avisar(malas === 1 ? 'No se pudo abrir esa foto. Prueba con otra.' : 'No se pudieron abrir esas fotos. Prueba con otras.');
+}
+
+async function agregarUna(archivo) {
+  const original = await achicar(archivo);
+  const { recorte, fondoListo, color, color2 } = await acomodar(original);
   const ultima = [...prendas.values()].sort((a, b) => b.creada - a.creada)[0];
   const p = {
     id: crypto.randomUUID(), creada: Date.now(), actualizada: 0, borrador: true, revisar: false,
-    foto: 'pendiente', intentos: 0,
-    tipo: ultima?.tipo ?? null, color: null, color2: null, colorTocado: false, patron: 'liso',
+    foto: 'entera', fondoListo, intentos: 0,
+    tipo: ultima?.tipo ?? null, color, color2, colorTocado: false, patron: 'liso',
     abrigo: ultima?.abrigo ?? null, ajuste: null, ocasiones: [...(ultima?.ocasiones ?? [])],
     estado: 'disponible', marca: '', talla: '', precio: null, usos: 0, ultimoUso: null,
   };
-  await guardar(p, { recorte: null, original });
+  await guardar(p, { recorte, original });
   prendas.set(p.id, p);
   navigator.storage?.persist?.();
-  encolar(p);
-  location.hash = '#/prenda/' + p.id;
+  return p;
 }
 
 const ERRORES = {
   descarga: 'No se pudo descargar el quitafondos. Conéctate a internet y toca «Reintentar».',
   vacio: 'No se distinguió la prenda. Prueba con otra foto, sobre un fondo de un solo color.',
   espacio: 'No hay espacio para el quitafondos en el celular. Libera unos 100 MB y toca «Reintentar».',
-  motor: 'El recorte no funcionó en este celular. Prueba el modelo rápido en Ajustes.',
+  motor: 'El recorte no funcionó en este celular. Usa la foto sin recortar.',
 };
 
 function encolar(p) {
@@ -118,7 +136,6 @@ function encolar(p) {
       await base.guardarPrenda(p);
       return (await base.leerFoto(p.id)).original;
     },
-    () => ajustes.modelo,
     (a) => { avances.set(p.id, textoAvance(a)); pintarFoto(p.id); },
   ).then(async (r) => {
     if (!r || !sigue()) return;
@@ -193,9 +210,8 @@ function pintarCloset() {
   if (!todas.length) {
     closet.replaceChildren(h('header', {}, h('h1', {}, 'Clóset')), h('section', { className: 'vacio' },
       h('p', { className: 'grande' }, 'Tu clóset está vacío.'),
-      h('p', {}, 'Extiende una prenda sobre un fondo liso, con buena luz, y tómale una foto desde arriba. Kloset le quita el fondo.'),
+      h('p', {}, 'Elige de la galería las fotos de tu ropa ya recortadas, una prenda por foto. Puedes escoger varias a la vez.'),
       boton('Agregar la primera prenda', 'principal', () => $('#hoja').showModal()),
-      h('a', { className: 'secundario', href: '#/prueba' }, 'Probar la velocidad del recorte'),
       instalar && boton('Instalar Kloset en el celular', 'secundario', pedirInstalar)));
     return;
   }
@@ -282,17 +298,21 @@ function pintarFoto(id) {
     if (!f?.original || !acciones.isConnected || avances.has(id)) return;
     if (p.foto === 'lista') acciones.append(boton('Usar la foto sin recortar', 'texto', () => una(async () => {
       p.foto = 'entera';
-      await guardar(p, { recorte: await cuadrar(f.original), original: f.original });
+      const { recorte, fondoListo } = await acomodar(f.original);
+      p.fondoListo = fondoListo;
+      await guardar(p, { recorte, original: f.original });
     })));
     else acciones.append(
-      boton(p.foto === 'fallo' ? 'Reintentar' : 'Quitar el fondo', 'texto', () => una(async () => {
+      p.foto === 'entera' && p.fondoListo ? '' : boton(p.foto === 'fallo' ? 'Reintentar' : 'Quitar el fondo', 'texto', () => una(async () => {
         p.foto = 'pendiente'; p.intentos = 0;
         await guardar(p, { recorte: null, original: f.original });
         encolar(p);
       })),
       p.foto === 'fallo' ? boton('Usar la foto sin recortar', 'texto', () => una(async () => {
         p.foto = 'entera';
-        await guardar(p, { recorte: await cuadrar(f.original), original: f.original });
+        const { recorte, fondoListo } = await acomodar(f.original);
+      p.fondoListo = fondoListo;
+      await guardar(p, { recorte, original: f.original });
       })) : '');
   });
   let ocupado = false;
@@ -405,11 +425,8 @@ async function pintarAjustes() {
     h('section', { className: 'bloque' }, h('h2', {}, 'Restaurar'),
       h('p', {}, 'Elige el archivo de una copia. Lo que ya está en tu clóset no se borra.'),
       boton('Elegir archivo', 'secundario', () => entrada.click()), entrada),
-    h('section', { className: 'bloque' }, h('h2', {}, 'Quitafondos'),
-      h('p', {}, `Estás usando el modelo ${MODELOS[ajustes.modelo].nombre.toLowerCase()}.`),
-      h('a', { className: 'secundario', href: '#/prueba' }, 'Probar la velocidad')),
     h('section', { className: 'bloque' }, h('h2', {}, 'Este celular'),
-      espacio?.usage != null ? h('p', {}, `Kloset ocupa ${Math.max(1, Math.round(espacio.usage / 1e6))} MB, con quitafondos y fotos.`) : '',
+      espacio?.usage != null ? h('p', {}, `Kloset ocupa ${Math.max(1, Math.round(espacio.usage / 1e6))} MB, con todo y fotos.`) : '',
       h('p', {}, protegida ? 'Chrome no borrará tu clóset para liberar espacio.' : 'Chrome aún no protege tu clóset si falta espacio. Suele activarse al instalar la app.'),
       instalar ? boton('Instalar Kloset en el celular', 'secundario', pedirInstalar) : ''),
   );
@@ -445,74 +462,16 @@ async function pedirInstalar() {
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   instalar = e;
-  if (listo && ruta().vista !== 'prenda' && ruta().vista !== 'prueba') pintar();
+  if (listo && ruta().vista !== 'prenda') pintar();
 });
 addEventListener('appinstalled', () => { instalar = null; navigator.storage?.persist?.(); });
-
-// ---------- Vista: prueba de velocidad ----------
-const seg = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
-let probando = false;
-
-function pintarPrueba() {
-  const resultados = h('div', { className: 'comparacion' });
-  const estado = h('p', { className: 'avance', role: 'status' });
-  const final = h('div', { className: 'pila' });
-  const entrada = h('input', { type: 'file', accept: 'image/*', hidden: true, id: 'entrada-prueba', onchange: async () => {
-    const archivo = entrada.files[0];
-    entrada.value = '';
-    if (!archivo || probando) return;
-    probando = elegir.disabled = true;
-    resultados.replaceChildren(); final.replaceChildren();
-    const lineas = [];
-    try {
-      const foto = await achicar(archivo);
-      apagarMotor();
-      for (const [clave, m] of Object.entries(MODELOS)) {
-        await base.ponerAjuste('probando', clave);
-        const caja = h('figure', {}, h('figcaption', {}, h('strong', {}, m.nombre)));
-        resultados.append(caja);
-        try {
-          const r = await quitarFondo(async () => foto, () => clave, (a) => { estado.textContent = `${m.nombre}: ${textoAvance(a).toLowerCase()}`; });
-          const u = URL.createObjectURL(r.recorte);
-          caja.prepend(h('img', { src: u, alt: `Recorte del modelo ${m.nombre.toLowerCase()}`, onload: () => URL.revokeObjectURL(u) }));
-          caja.lastChild.append(h('span', {}, `${seg(r.tiempos.recortar)} por foto`), h('span', { className: 'suave' }, `${seg(r.tiempos.preparar)} al arrancar`),
-            boton(`Usar el ${m.nombre.toLowerCase()}`, 'secundario', () => usar(clave)));
-          lineas.push(`${m.nombre}: ${seg(r.tiempos.recortar)} por foto, ${seg(r.tiempos.preparar)} al arrancar, ${r.hilos} hilos`);
-        } catch (e) {
-          caja.lastChild.append(h('span', {}, ERRORES[e.message] ?? ERRORES.motor));
-          lineas.push(`${m.nombre}: falló (${e.message})`);
-        }
-      }
-      estado.textContent = 'Listo. Compara los dos recortes y elige uno. El recorte sigue solo mientras llenas los datos, así que unos segundos de más no te frenan.';
-      const texto = ['Prueba de velocidad de Kloset', ...lineas, `Núcleos: ${navigator.hardwareConcurrency}, memoria: ${navigator.deviceMemory ?? '?'} GB`].join('\n');
-      final.append(h('pre', {}, texto), boton('Copiar el resultado', 'secundario', async () => {
-        try { await navigator.clipboard.writeText(texto); avisar('Copiado. Pégalo en el chat del proyecto.'); } catch { avisar('No se pudo copiar. Toma una captura de pantalla.'); }
-      }));
-    } catch { estado.textContent = 'No se pudo abrir esa foto. Prueba con otra.'; }
-    finally { await base.ponerAjuste('probando', null); probando = elegir.disabled = false; }
-  } });
-  async function usar(clave) {
-    await ajustar('modelo', clave);
-    apagarMotor();
-    for (const k of Object.keys(MODELOS)) if (k !== clave) await borrarModelo(k);
-    avisar(`Listo: Kloset usará el modelo ${MODELOS[clave].nombre.toLowerCase()}.`);
-    location.replace('#/');
-  }
-  const elegir = boton('Elegir una foto', 'principal', () => entrada.click());
-  otra.replaceChildren(
-    h('header', { className: 'volver' }, boton('Volver', 'texto', volver), h('h1', {}, 'Prueba de velocidad')),
-    h('section', { className: 'bloque' },
-      h('p', {}, 'Elige la foto de una prenda. Kloset le quita el fondo con dos modelos y mide cuánto tarda cada uno en tu celular.'),
-      h('p', {}, 'La primera vez descarga unos 65 MB: mejor con wifi. Al elegir un modelo se borra el otro.'),
-      elegir, entrada, estado, resultados, final));
-}
 
 // ---------- Navegación ----------
 let alturaCloset = 0, listo = false;
 
 function ruta() {
   const [, vista, id] = location.hash.split('/');
-  return { vista: ['prenda', 'ajustes', 'prueba'].includes(vista) ? vista : 'closet', id };
+  return { vista: ['prenda', 'ajustes'].includes(vista) ? vista : 'closet', id };
 }
 
 function pintar() {
@@ -521,12 +480,12 @@ function pintar() {
   closet.hidden = vista !== 'closet';
   otra.hidden = vista === 'closet';
   refrescarOpciones = null;
-  $('#barra').hidden = vista === 'prenda' || vista === 'prueba';
+  $('#barra').hidden = vista === 'prenda';
   for (const a of document.querySelectorAll('#barra a')) {
     if (a.dataset.ruta === vista) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   if (vista === 'closet') { otra.replaceChildren(); pintarCloset(); scrollTo(0, alturaCloset); return; }
-  ({ prenda: () => pintarPrenda(id), ajustes: pintarAjustes, prueba: pintarPrueba })[vista]();
+  ({ prenda: () => pintarPrenda(id), ajustes: pintarAjustes })[vista]();
   scrollTo(0, 0);
 }
 addEventListener('hashchange', () => {
@@ -548,12 +507,7 @@ async function iniciar() {
     } catch (e) { console.warn('Sin modo sin conexión:', e); }
   }
   for (const k of Object.keys(ajustes)) ajustes[k] = (await base.leerAjuste(k)) ?? ajustes[k];
-  // Si Chrome se cerró en plena prueba, ese modelo no cabe en la memoria del celular.
-  const quedo = await base.leerAjuste('probando');
-  if (quedo) {
-    await base.ponerAjuste('probando', null);
-    if (quedo === 'detallado') { await ajustar('modelo', 'rapido'); avisar('La prueba quedó a medias. Kloset usará el modelo rápido; puedes repetirla en Ajustes.'); }
-  }
+  borrarModelosViejos().catch(() => {});
   for (const p of await base.leerPrendas()) prendas.set(p.id, p);
   await Promise.all([...prendas.keys()].map(async (id) => ponerUrl(id, await base.leerFoto(id))));
   for (const p of prendas.values()) {

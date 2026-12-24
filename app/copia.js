@@ -36,7 +36,7 @@ function limpiar(d) {
   return {
     prenda: {
       id: d.id, creada: numero(d.creada) ?? Date.now(), actualizada: numero(d.actualizada) ?? 0,
-      borrador: !!d.borrador, revisar: !!d.revisar, foto: pendiente ? 'pendiente' : 'lista', intentos: 0,
+      borrador: !!d.borrador, revisar: !!d.revisar, foto: pendiente ? 'pendiente' : 'lista', fondoListo: !!d.fondoListo, intentos: 0,
       tipo: una(d.tipo, TIPOS), color: una(d.color, COLORES), color2: una(d.color2, COLORES), colorTocado: !!d.colorTocado,
       patron: una(d.patron, PATRONES, 'liso'), abrigo: una(d.abrigo, ABRIGO), ajuste: una(d.ajuste, AJUSTE),
       ocasiones: Array.isArray(d.ocasiones) ? d.ocasiones.filter((o) => una(o, OCASIONES)) : [],
