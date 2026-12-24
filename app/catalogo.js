@@ -51,10 +51,7 @@ export const ABRIGO = { fresca: 'Fresca', media: 'Media', abrigada: 'Abrigada' }
 export const AJUSTE = { ajustada: 'Ajustada', regular: 'Regular', holgada: 'Holgada' };
 export const ESTADOS = { disponible: 'Disponible', lavando: 'Lavando', archivada: 'Archivada' };
 
-export const MODELOS = {
-  rapido: { nombre: 'Rápido', archivo: 'modelos/rapido.onnx', bytes: 4574861, lado: 320 },
-  detallado: { nombre: 'Detallado', archivo: 'modelos/detallado.onnx', bytes: 44342436, lado: 1024 },
-};
+export const MODELO = { archivo: 'modelos/rapido.onnx', bytes: 4574861, lado: 320 };
 
 function lab(r, g, b) {
   const l = (v) => ((v /= 255) > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92);

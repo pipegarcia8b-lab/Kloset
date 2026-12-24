@@ -94,14 +94,6 @@ input[type=text] { width: 100%; min-height: 48px; padding: 0 12px; border: 1px s
 .bloque { display: grid; gap: 12px; padding: 20px 16px; border-top: 1px solid var(--linea); }
 .bloque p { color: var(--suave); padding-inline: 0; }
 .pila { display: grid; gap: 10px; }
-.comparacion { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-figure { margin: 0; border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
-figure img { display: block; width: 100%; aspect-ratio: 1; }
-figcaption { display: grid; gap: 3px; padding: 10px; }
-figcaption .secundario { margin-top: 7px; padding: 8px; }
-.suave { color: var(--suave); font-size: 14px; }
-pre { margin: 0; padding: 12px; border-radius: 10px; background: var(--tenue); font: 14px/1.5 Roboto, system-ui, sans-serif; white-space: pre-wrap; }
-
 dialog { width: min(100%, 640px); max-width: none; padding: 22px 16px; border: 0; color: inherit; }
 dialog[open] { display: grid; gap: 14px; }
 dialog::backdrop { background: #0d0f1580; }

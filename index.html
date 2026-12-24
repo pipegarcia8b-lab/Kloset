@@ -23,12 +23,12 @@
 </nav>
 <dialog id="hoja" aria-label="Agregar prenda">
   <h2>Agregar prenda</h2>
-  <button type="button" class="principal" id="con-camara">Tomar foto</button>
-  <button type="button" class="secundario" id="con-galeria">Elegir de la galería</button>
+  <button type="button" class="principal" id="con-galeria">Elegir de la galería</button>
+  <button type="button" class="secundario" id="con-camara">Tomar foto</button>
 </dialog>
 <dialog id="confirmar"><p></p><div class="fila"><button type="button" class="secundario" value="no">Cancelar</button><button type="button" class="peligro" value="si"></button></div></dialog>
 <input id="entrada-camara" type="file" accept="image/*" capture="environment" hidden>
-<input id="entrada-galeria" type="file" accept="image/*" hidden>
+<input id="entrada-galeria" type="file" accept="image/*" multiple hidden>
 <div id="aviso" role="status" aria-live="polite"></div>
 <noscript>Kloset necesita JavaScript para funcionar.</noscript>
 </body>
