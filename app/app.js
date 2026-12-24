@@ -1,4 +1,4 @@
-import { TIPOS, COLORES, PATRONES, OCASIONES, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
+import { TIPOS, COLORES, PATRONES, OCASIONES, ocasionesAlDia, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
 import * as base from './base.js';
 import { quitarFondo, borrarModelosViejos, achicar, acomodar, girar } from './recorte.js';
 import { crearCopia, leerCopia } from './copia.js';
@@ -508,7 +508,7 @@ async function iniciar() {
   }
   for (const k of Object.keys(ajustes)) ajustes[k] = (await base.leerAjuste(k)) ?? ajustes[k];
   borrarModelosViejos().catch(() => {});
-  for (const p of await base.leerPrendas()) prendas.set(p.id, p);
+  for (const p of await base.leerPrendas()) prendas.set(p.id, { ...p, ocasiones: ocasionesAlDia(p.ocasiones) });
   await Promise.all([...prendas.keys()].map(async (id) => ponerUrl(id, await base.leerFoto(id))));
   for (const p of prendas.values()) {
     if (p.foto !== 'pendiente') continue;

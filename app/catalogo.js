@@ -44,9 +44,14 @@ export const COLORES = {
 
 export const PATRONES = { liso: 'Liso', rayas: 'Rayas', cuadros: 'Cuadros', estampado: 'Estampado' };
 export const OCASIONES = {
-  diario: 'Diario', trabajo: 'Trabajo', estudio: 'Estudio', salida: 'Salida',
-  deporte: 'Deporte', formal: 'Formal', casa: 'Casa',
+  trabajo: 'Trabajo casual', gimnasio: 'Gimnasio', deporte: 'Deporte', tranquilo: 'Plan tranquilo', formal: 'Evento formal',
 };
+// Etiquetas de la primera versión, para prendas y copias que ya las tengan.
+const OCASIONES_VIEJAS = { diario: 'tranquilo', salida: 'tranquilo', casa: 'tranquilo', estudio: 'trabajo' };
+export function ocasionesAlDia(lista) {
+  return [...new Set((Array.isArray(lista) ? lista : []).map((o) => (Object.hasOwn(OCASIONES_VIEJAS, o) ? OCASIONES_VIEJAS[o] : o)))]
+    .filter((o) => Object.hasOwn(OCASIONES, o));
+}
 export const ABRIGO = { fresca: 'Fresca', media: 'Media', abrigada: 'Abrigada' };
 export const AJUSTE = { ajustada: 'Ajustada', regular: 'Regular', holgada: 'Holgada' };
 export const ESTADOS = { disponible: 'Disponible', lavando: 'Lavando', archivada: 'Archivada' };

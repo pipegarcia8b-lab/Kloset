@@ -53,7 +53,7 @@ const dibujar = async (p, fondo, color, name) => ({ name, mimeType: fondo ? 'ima
 const boton = (p, name) => p.getByRole('button', { name, exact: true });
 const subir = (p) => p.setInputFiles('#entrada-galeria', { name: 'f.jpg', mimeType: 'image/jpeg', buffer: foto });
 async function llenar(p) {
-  await boton(p, 'Camiseta').click(); await boton(p, 'Diario').click(); await boton(p, 'Fresca').click();
+  await boton(p, 'Camiseta').click(); await boton(p, 'Plan tranquilo').click(); await boton(p, 'Fresca').click();
   await boton(p, 'Guardar').click();
 }
 /** Color de la esquina y del centro de la foto que se ve. */
@@ -68,6 +68,12 @@ test('sw.js está al día y lista archivos que existen', () => {
   execFileSync(process.execPath, [new URL('scripts/version.mjs', raiz).pathname, '--revisar']);
   const sw = readFileSync(new URL('sw.js', raiz), 'utf8');
   for (const [, a] of sw.match(/ARCHIVOS = \[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)) assert.ok(existsSync(new URL(a, raiz)), a);
+});
+
+test('las ocasiones de la primera versión pasan a las nuevas', async () => {
+  const { ocasionesAlDia } = await import('../app/catalogo.js');
+  assert.deepEqual(ocasionesAlDia(['diario', 'salida', 'estudio', 'deporte', 'x']), ['tranquilo', 'trabajo', 'deporte']);
+  assert.deepEqual(ocasionesAlDia(undefined), []);
 });
 
 test('agregar, filtrar, copiar, borrar, restaurar y abrir sin internet', async () => {
