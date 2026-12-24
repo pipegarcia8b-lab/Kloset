@@ -1,0 +1,62 @@
+// Copia de seguridad: un solo archivo de texto, una línea JSON por prenda con
+// su foto adentro. Es .txt porque Android deja compartir .txt a Drive, y .zip no.
+import { TIPOS, COLORES, PATRONES, OCASIONES, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
+
+const aDataUrl = (b) => new Promise((ok, mal) => {
+  const l = new FileReader();
+  l.onload = () => ok(l.result);
+  l.onerror = () => mal(l.error);
+  l.readAsDataURL(b);
+});
+
+export async function crearCopia(prendas, leerFoto) {
+  const fecha = new Date().toISOString();
+  const partes = [JSON.stringify({ app: 'kloset', formato: 1, fecha, prendas: prendas.length }) + '\n'];
+  for (const p of prendas) {
+    const f = await leerFoto(p.id);
+    const foto = f?.recorte ?? f?.original;
+    if (!foto) throw new Error('sin foto');
+    partes.push(new Blob([JSON.stringify({ ...p, imagen: await aDataUrl(foto) }) + '\n']));
+  }
+  const d = new Date();
+  const dia = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  return new File(partes, `kloset-copia-${dia}.txt`, { type: 'text/plain' });
+}
+
+const una = (v, opciones, siNo = null) => (typeof v === 'string' && Object.hasOwn(opciones, v) ? v : siNo);
+const texto = (v) => (typeof v === 'string' ? v.slice(0, 60) : '');
+const numero = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+
+function limpiar(d) {
+  if (typeof d.id !== 'string' || !/^[\w-]{8,64}$/.test(d.id)) return null;
+  const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(d.imagen ?? '');
+  if (!m) return null;
+  const imagen = new Blob([Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))], { type: m[1] });
+  const pendiente = d.foto === 'pendiente' || d.foto === 'fallo';
+  return {
+    prenda: {
+      id: d.id, creada: numero(d.creada) ?? Date.now(), actualizada: numero(d.actualizada) ?? 0,
+      borrador: !!d.borrador, revisar: !!d.revisar, foto: pendiente ? 'pendiente' : 'lista', intentos: 0,
+      tipo: una(d.tipo, TIPOS), color: una(d.color, COLORES), color2: una(d.color2, COLORES), colorTocado: !!d.colorTocado,
+      patron: una(d.patron, PATRONES, 'liso'), abrigo: una(d.abrigo, ABRIGO), ajuste: una(d.ajuste, AJUSTE),
+      ocasiones: Array.isArray(d.ocasiones) ? d.ocasiones.filter((o) => una(o, OCASIONES)) : [],
+      estado: una(d.estado, ESTADOS, 'disponible'), marca: texto(d.marca), talla: texto(d.talla), precio: numero(d.precio),
+      usos: numero(d.usos) ?? 0, ultimoUso: numero(d.ultimoUso),
+    },
+    foto: pendiente ? { recorte: null, original: imagen } : { recorte: imagen, original: null },
+  };
+}
+
+/** Lee y revisa todo el archivo antes de devolver algo, para no restaurar a medias. */
+export async function leerCopia(archivo) {
+  const lineas = (await archivo.text()).split('\n').filter((l) => l.trim());
+  let cabeza, resto;
+  try {
+    cabeza = JSON.parse(lineas[0]);
+    if (cabeza.app !== 'kloset') throw 0;
+  } catch { throw new Error('Ese archivo no es una copia de Kloset.'); }
+  if (cabeza.formato !== 1) throw new Error('Esa copia es de una versión más nueva de Kloset. Actualiza la app e intenta otra vez.');
+  try { resto = lineas.slice(1).map((l) => limpiar(JSON.parse(l))); } catch { resto = []; }
+  if (resto.length !== cabeza.prendas || resto.includes(null)) throw new Error('La copia está incompleta o dañada. No se cambió nada en tu clóset.');
+  return resto;
+}

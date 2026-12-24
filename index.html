@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<title>Kloset</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono-192.png">
+<link rel="stylesheet" href="app/estilo.css">
+<script type="module" src="app/app.js"></script>
+</head>
+<body>
+<main id="vista-closet" hidden></main>
+<main id="vista-otra" hidden></main>
+<nav id="barra" aria-label="Principal">
+  <a href="#/" data-ruta="closet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5V8a2 2 0 1 0-2-2M12 8.5 3.2 15.2A1.6 1.6 0 0 0 4.2 18h15.6a1.6 1.6 0 0 0 1-2.8z"/></svg>Clóset</a>
+  <button id="agregar" type="button" aria-label="Agregar prenda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.3" r="3.6"/></svg></button>
+  <a href="#/ajustes" data-ruta="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="8.5" cy="17" r="2.3"/></svg>Copia y ajustes</a>
+</nav>
+<dialog id="hoja" aria-label="Agregar prenda">
+  <h2>Agregar prenda</h2>
+  <button type="button" class="principal" id="con-camara">Tomar foto</button>
+  <button type="button" class="secundario" id="con-galeria">Elegir de la galería</button>
+</dialog>
+<dialog id="confirmar"><p></p><div class="fila"><button type="button" class="secundario" value="no">Cancelar</button><button type="button" class="peligro" value="si"></button></div></dialog>
+<input id="entrada-camara" type="file" accept="image/*" capture="environment" hidden>
+<input id="entrada-galeria" type="file" accept="image/*" hidden>
+<div id="aviso" role="status" aria-live="polite"></div>
+<noscript>Kloset necesita JavaScript para funcionar.</noscript>
+</body>
+</html>
