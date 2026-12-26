@@ -1,9 +1,9 @@
 // Deja la app disponible sin internet y activa los varios núcleos del quitafondos.
 // VERSION la escribe scripts/version.mjs: cambia cuando cambia algún archivo.
-const VERSION = '4fc38ab2d1';
+const VERSION = '13196e43f7';
 const ARCHIVOS = [
   './', 'manifest.webmanifest',
-  'app/app.js', 'app/base.js', 'app/catalogo.js', 'app/copia.js', 'app/estilo.css', 'app/recorte.js', 'app/recorte-worker.js',
+  'app/app.js', 'app/base.js', 'app/catalogo.js', 'app/copia.js', 'app/estilo.css', 'app/recorte.js', 'app/ui.js', 'app/outfits.js', 'app/pregunta.js', 'app/compras.js', 'app/vista-outfits.js', 'app/vista-comprar.js', 'app/vista-categorias.js', 'app/recorte-worker.js',
   'vendor/onnxruntime/ort.wasm.min.mjs', 'vendor/onnxruntime/ort-wasm-simd-threaded.mjs',
   'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-maskable-512.png',
 ];
