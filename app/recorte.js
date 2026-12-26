@@ -104,7 +104,13 @@ export async function acomodar(foto) {
     if (area > n * n * 0.01) {
       caja = [Math.max(0, x0 - 2), Math.max(0, y0 - 2), Math.min(n, x1 + 3), Math.min(n, y1 + 3)];
       colores = coloresDe(px);
-    } else fondoListo = false;
+      // Prenda blanca sobre blanco: solo se distinguen el borde y las sombras.
+      const lleno = area / ((x1 - x0 + 1) * (y1 - y0 + 1));
+      if (!transparente && lleno < 0.3 && ['blanco', 'gris'].includes(colores.color) && Math.min(...fondo) >= 235) colores = { color: 'blanco', color2: null };
+    } else {
+      fondoListo = false;
+      if (!transparente && Math.min(...fondo) >= 235) colores.color = 'blanco';
+    }
   }
 
   const [sx, sy] = [caja[0] / n * f.width, caja[1] / n * f.height];
@@ -118,6 +124,21 @@ export async function acomodar(foto) {
   g.drawImage(f, sx, sy, sw, sh, (800 - sw * e) / 2, (800 - sh * e) / 2, sw * e, sh * e);
   f.close();
   return { recorte: await aBlob(c, 'image/webp', 0.88), fondoListo, ...colores };
+}
+
+/** Color de la mitad de la foto, para prendas fotografiadas con cualquier fondo. */
+export async function colorCentro(foto) {
+  const f = await createImageBitmap(foto);
+  const g = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }).getContext('2d', { willReadFrequently: true });
+  g.drawImage(f, f.width * 0.3, f.height * 0.3, f.width * 0.4, f.height * 0.4, 0, 0, 64, 64);
+  f.close();
+  return coloresDe(g.getImageData(0, 0, 64, 64).data).color;
+}
+
+/** Colores de una foto ya guardada o recién subida; siempre propone alguno. */
+export async function identificarColor(foto) {
+  const { color, color2 } = await acomodar(foto);
+  return { color: color ?? await colorCentro(foto), color2 };
 }
 
 export async function girar(foto) {

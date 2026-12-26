@@ -1,6 +1,7 @@
 // Copia de seguridad: un solo archivo de texto, una línea JSON por prenda con
 // su foto adentro. Es .txt porque Android deja compartir .txt a Drive, y .zip no.
-import { TIPOS, COLORES, PATRONES, ocasionesAlDia, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
+import { TIPOS, tiposLimpios, COLORES, PATRONES, OCASIONES, ocasionesAlDia, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
+import { CLIMAS } from './outfits.js';
 
 const aDataUrl = (b) => new Promise((ok, mal) => {
   const l = new FileReader();
@@ -9,9 +10,9 @@ const aDataUrl = (b) => new Promise((ok, mal) => {
   l.readAsDataURL(b);
 });
 
-export async function crearCopia(prendas, leerFoto) {
+export async function crearCopia(prendas, leerFoto, outfits = []) {
   const fecha = new Date().toISOString();
-  const partes = [JSON.stringify({ app: 'kloset', formato: 1, fecha, prendas: prendas.length }) + '\n'];
+  const partes = [JSON.stringify({ app: 'kloset', formato: 1, fecha, prendas: prendas.length, outfits, tipos: TIPOS }) + '\n'];
   for (const p of prendas) {
     const f = await leerFoto(p.id);
     const foto = f?.recorte ?? f?.original;
@@ -27,7 +28,7 @@ const una = (v, opciones, siNo = null) => (typeof v === 'string' && Object.hasOw
 const texto = (v) => (typeof v === 'string' ? v.slice(0, 60) : '');
 const numero = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
 
-function limpiar(d) {
+function limpiar(d, tipos) {
   if (typeof d.id !== 'string' || !/^[\w-]{8,64}$/.test(d.id)) return null;
   const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(d.imagen ?? '');
   if (!m) return null;
@@ -37,7 +38,7 @@ function limpiar(d) {
     prenda: {
       id: d.id, creada: numero(d.creada) ?? Date.now(), actualizada: numero(d.actualizada) ?? 0,
       borrador: !!d.borrador, revisar: !!d.revisar, foto: pendiente ? 'pendiente' : 'lista', fondoListo: !!d.fondoListo, intentos: 0,
-      tipo: una(d.tipo, TIPOS), color: una(d.color, COLORES), color2: una(d.color2, COLORES), colorTocado: !!d.colorTocado,
+      tipo: una(d.tipo, tipos), color: una(d.color, COLORES), color2: una(d.color2, COLORES), colorTocado: !!d.colorTocado,
       patron: una(d.patron, PATRONES, 'liso'), abrigo: una(d.abrigo, ABRIGO), ajuste: una(d.ajuste, AJUSTE),
       ocasiones: ocasionesAlDia(d.ocasiones),
       estado: una(d.estado, ESTADOS, 'disponible'), marca: texto(d.marca), talla: texto(d.talla), precio: numero(d.precio),
@@ -46,6 +47,9 @@ function limpiar(d) {
     foto: pendiente ? { recorte: null, original: imagen } : { recorte: imagen, original: null },
   };
 }
+
+const outfitLimpio = (o) => (Array.isArray(o?.piezas) && o.piezas.length > 1 && o.piezas.length < 8 && o.piezas.every((x) => typeof x === 'string' && x.length <= 64)
+  ? { piezas: o.piezas, ocasion: una(o.ocasion, OCASIONES), clima: una(o.clima, CLIMAS, 'calor'), creado: numero(o.creado) ?? Date.now() } : null);
 
 /** Lee y revisa todo el archivo antes de devolver algo, para no restaurar a medias. */
 export async function leerCopia(archivo) {
@@ -56,7 +60,10 @@ export async function leerCopia(archivo) {
     if (cabeza.app !== 'kloset') throw 0;
   } catch { throw new Error('Ese archivo no es una copia de Kloset.'); }
   if (cabeza.formato !== 1) throw new Error('Esa copia es de una versión más nueva de Kloset. Actualiza la app e intenta otra vez.');
-  try { resto = lineas.slice(1).map((l) => limpiar(JSON.parse(l))); } catch { resto = []; }
+  const tipos = { ...tiposLimpios(cabeza.tipos), ...TIPOS };
+  try { resto = lineas.slice(1).map((l) => limpiar(JSON.parse(l), tipos)); } catch { resto = []; }
   if (resto.length !== cabeza.prendas || resto.includes(null)) throw new Error('La copia está incompleta o dañada. No se cambió nada en tu clóset.');
-  return resto;
+  // Las categorías que aquí no existen, solo si alguna prenda de la copia las usa.
+  const faltan = Object.fromEntries(Object.entries(tipos).filter(([k]) => !TIPOS[k] && resto.some((x) => x.prenda.tipo === k)));
+  return { prendas: resto, tipos: faltan, outfits: (Array.isArray(cabeza.outfits) ? cabeza.outfits : []).map(outfitLimpio).filter(Boolean) };
 }

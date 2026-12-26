@@ -33,6 +33,7 @@ after(async () => { await nav.close(); s.cerrar(); });
 async function celular() {
   const x = await nav.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, locale: 'es-CO' });
   const p = await x.newPage();
+  p.setDefaultTimeout(12000);
   p.errores = []; p.motor = [];
   p.on('pageerror', (e) => p.errores.push(e.message));
   x.on('request', (r) => { if (/\.(onnx|wasm)$/.test(r.url())) p.motor.push(r.url()); });
@@ -80,6 +81,7 @@ test('agregar, filtrar, copiar, borrar, restaurar y abrir sin internet', async (
   const p = await celular();
   await subir(p);
   await boton(p, 'Quitar el fondo').click();
+  await boton(p, 'Usar la foto sin recortar').waitFor();
   await p.locator('.muestra[aria-pressed=true]', { hasText: 'Rojo' }).waitFor();
   const [a, b, c] = await pixeles(p, '.foto img');
   for (const v of [...a, ...b]) assert.ok(v > 250, 'el fondo queda blanco');
@@ -93,7 +95,7 @@ test('agregar, filtrar, copiar, borrar, restaurar y abrir sin internet', async (
   await p.getByLabel('Color').selectOption('rojo');
   assert.equal(await p.locator('.prenda').count(), 1);
 
-  await p.getByRole('link', { name: 'Copia y ajustes' }).click();
+  await p.getByRole('link', { name: 'Ajustes', exact: true }).click();
   await boton(p, 'Crear copia').click();
   const [d] = await Promise.all([p.waitForEvent('download'), boton(p, 'Descargar al celular').click()]);
   const copia = join(tmpdir(), `kloset-prueba-${process.pid}.txt`);
@@ -104,7 +106,7 @@ test('agregar, filtrar, copiar, borrar, restaurar y abrir sin internet', async (
   await boton(p, 'Eliminar').click();
   await p.getByText('Tu clóset está vacío').waitFor();
 
-  await p.getByRole('link', { name: 'Copia y ajustes' }).click();
+  await p.getByRole('link', { name: 'Ajustes', exact: true }).click();
   const rota = copia + '.rota.txt';
   writeFileSync(rota, readFileSync(copia, 'utf8').slice(0, -500));
   await p.setInputFiles('#entrada-copia', rota);
@@ -164,6 +166,180 @@ test('las fotos ya recortadas entran tal cual, varias a la vez y sin descargar e
   await p.locator('.prenda').nth(2).waitFor();
   assert.equal(await p.locator('.marca').count(), 2);
   assert.deepEqual(p.motor, []);
+  assert.deepEqual(p.errores, []);
+  await p.context().close();
+});
+
+/** Sube y completa una prenda dibujada. */
+async function prenda(p, hex, tipo, ocasiones = ['Trabajo casual', 'Plan tranquilo'], abrigo = 'Fresca') {
+  await p.setInputFiles('#entrada-galeria', await dibujar(p, '#ffffff', hex, 'p.jpg'));
+  await p.getByText('Prenda nueva').waitFor();
+  await boton(p, tipo).click();
+  for (const b of await p.locator('fieldset', { hasText: 'Ocasión' }).getByRole('button').all()) {
+    if (ocasiones.includes(await b.innerText()) !== (await b.getAttribute('aria-pressed') === 'true')) await b.click();
+  }
+  await boton(p, abrigo).click();
+  await boton(p, 'Guardar').click();
+  await p.locator('.rejilla').waitFor();
+}
+
+test('outfits: por prenda, con palabras, cambiar, guardar y copiar; compras y ¿Me la llevo?', async () => {
+  const p = await celular();
+  for (const [hex, tipo, o, a] of [['#c42b2f', 'Camiseta'], ['#1b1b1d', 'Camiseta'], ['#1f2f56', 'Jean', undefined, 'Media'], ['#d3c0a0', 'Pantaloneta'], ['#8b8d90', 'Tenis'],
+    ['#2f62b5', 'Camiseta', ['Gimnasio']]]) await prenda(p, hex, tipo, o, a);
+
+  await p.getByRole('link', { name: 'Outfits' }).click();
+  await p.locator('.outfit').first().waitFor();
+  assert.equal(await p.locator('.outfit').count(), 4, '2 camisetas x 2 partes de abajo');
+
+  await p.locator('#pregunta').fill('Algo para salir con la camiseta roja y bermuda');
+  await boton(p, 'Armar').click();
+  await p.getByText('Entendí: con camiseta roja').waitFor();
+  assert.equal(await p.locator('.outfit').count(), 1);
+  assert.deepEqual(await p.locator('.pieza').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label'))), ['Cambiar Camiseta, rojo', 'Cambiar Pantaloneta, beige', 'Cambiar Tenis, gris']);
+  await p.getByLabel('Cambiar Pantaloneta, beige').click();
+  await p.locator('#elegir').getByRole('button', { name: 'Jean' }).click();
+  await p.getByLabel('Cambiar Jean, azul oscuro').waitFor();
+  await p.locator('.outfit').getByRole('button', { name: 'Guardar' }).click();
+  await boton(p, 'Guardados (1)').click();
+  assert.equal(await p.locator('.outfit').count(), 1);
+
+  // La copia lleva los outfits, y borrar una prenda borra los suyos.
+  await p.getByRole('link', { name: 'Ajustes', exact: true }).click();
+  await boton(p, 'Crear copia').click();
+  const [d] = await Promise.all([p.waitForEvent('download'), boton(p, 'Descargar al celular').click()]);
+  const copia = join(tmpdir(), `kloset-outfits-${process.pid}.txt`);
+  await d.saveAs(copia);
+  await p.getByRole('link', { name: 'Clóset' }).click();
+  await p.locator('.prenda', { hasText: 'Rojo' }).click();
+  await boton(p, 'Eliminar prenda').click();
+  await boton(p, 'Eliminar').click();
+  await p.getByText('5 prendas').waitFor();
+  await p.getByRole('link', { name: 'Outfits' }).click();
+  await boton(p, 'Guardados (0)').waitFor();
+  await p.getByRole('link', { name: 'Ajustes', exact: true }).click();
+  await p.setInputFiles('#entrada-copia', copia);
+  await p.getByText('Copia restaurada: 1 prenda y 1 outfit.').waitFor();
+  await p.locator('.prenda', { hasText: 'Rojo' }).click();
+  await p.getByRole('link', { name: 'Ver outfits con esta prenda' }).click();
+  await p.getByLabel('Quitar Camiseta, rojo').waitFor();
+  assert.equal(await p.locator('.outfit').count(), 2);
+
+  await p.getByRole('link', { name: 'Comprar' }).click();
+  await p.locator('.compra').first().waitFor();
+  const antes = await p.locator('.compra h3').allInnerTexts();
+  await p.locator('.compra').first().getByRole('button', { name: 'No me interesa' }).click();
+  await p.waitForFunction((t) => ![...document.querySelectorAll('.compra h3')].some((x) => x.innerText === t), antes[0]);
+
+  await boton(p, '¿Me la llevo?').click();
+  const [camara] = await Promise.all([p.waitForEvent('filechooser'), boton(p, 'Tomar foto').click()]);
+  await camara.setFiles({ name: 'f.jpg', mimeType: 'image/jpeg', buffer: foto });
+  await p.getByText('Marca el tipo').waitFor();
+  await boton(p, 'Camiseta').click();
+  await p.getByText('Ya tienes algo parecido').waitFor();
+  await boton(p, 'Polo').click();
+  await p.locator('.veredicto', { hasText: 'outfits nuevos' }).waitFor();
+  assert.equal(await p.evaluate(() => new Promise((ok) => { indexedDB.open('kloset').onsuccess = (e) => { e.target.result.transaction('prendas').objectStore('prendas').count().onsuccess = (c) => ok(c.target.result); }; })), 6, 'evaluar no guarda nada');
+  await boton(p, 'La compré, agregar al clóset').click();
+  await p.getByText('Prenda nueva').waitFor();
+  await boton(p, 'Guardar').click();
+  await p.getByRole('link', { name: 'Clóset' }).click();
+  await p.getByText('7 prendas').waitFor();
+  assert.deepEqual(p.errores, []);
+  await p.context().close();
+});
+
+test('categorías: agregar, editar, eliminar pasando la ropa a otra, y llevarlas en la copia', async () => {
+  const p = await celular();
+  await prenda(p, '#d3c0a0', 'Pantaloneta');
+  await prenda(p, '#1b1b1d', 'Polo');
+  const abrir = async () => { await p.getByRole('link', { name: 'Ajustes', exact: true }).click(); await p.getByRole('link', { name: 'Editar categorías' }).click(); };
+  const hoja = p.locator('#elegir'), fila = (t) => p.locator('.categorias button', { hasText: t });
+  await abrir();
+  await boton(p, 'Agregar categoría').click();
+  await hoja.getByRole('textbox').fill('polo');
+  await boton(hoja, 'Guardar categoría').click();
+  await hoja.getByText('Ya tienes una categoría').waitFor();
+  await hoja.getByRole('textbox').fill('Bermuda');
+  await boton(hoja, 'Parte de abajo').click();
+  await boton(hoja, 'Guardar categoría').click();
+  await fila('Bermuda').waitFor();
+
+  await fila('Polo').click();
+  await hoja.getByRole('textbox').fill('Camiseta tipo polo');
+  await boton(hoja, 'Guardar categoría').click();
+  await fila('Camiseta tipo polo').getByText('1 prenda').waitFor();
+
+  await fila('Pantaloneta').click();
+  await boton(hoja, 'Eliminar categoría').click();
+  await hoja.getByText('1 prenda usa «Pantaloneta»').waitFor();
+  await hoja.locator('select').selectOption({ label: 'Bermuda' });
+  await boton(hoja, 'Eliminar').click();
+  await fila('Bermuda').getByText('1 prenda').waitFor();
+  assert.equal(await fila('Pantaloneta').count(), 0);
+
+  await p.reload();
+  await fila('Bermuda').waitFor();
+  await boton(p, 'Volver').click();
+  await p.getByRole('link', { name: 'Clóset' }).click();
+  assert.deepEqual((await p.locator('.prenda .pie').allInnerTexts()).map((t) => t.split('\n')[0]).sort(), ['Bermuda', 'Camiseta tipo polo']);
+  await p.getByRole('link', { name: 'Outfits' }).click();
+  await p.locator('#pregunta').fill('algo con la bermuda');
+  await boton(p, 'Armar').click();
+  await p.getByText('Entendí: con bermuda').waitFor();
+  await p.getByLabel('Cambiar Bermuda, beige').waitFor();
+
+  await p.getByRole('link', { name: 'Ajustes', exact: true }).click();
+  await boton(p, 'Crear copia').click();
+  const [d] = await Promise.all([p.waitForEvent('download'), boton(p, 'Descargar al celular').click()]);
+  const copia = join(tmpdir(), `kloset-categorias-${process.pid}.txt`);
+  await d.saveAs(copia);
+  const q = await celular();
+  await q.getByRole('link', { name: 'Ajustes', exact: true }).click();
+  await q.setInputFiles('#entrada-copia', copia);
+  await q.locator('.prenda', { hasText: 'Bermuda' }).waitFor();
+
+  await q.setInputFiles('#entrada-galeria', await dibujar(q, '#ffffff', '#1f2f56', 'n.jpg'));
+  await boton(q, 'Agregar otra categoría').click();
+  await q.locator('#elegir').getByRole('textbox').fill('Esqueleto');
+  await boton(q.locator('#elegir'), 'Guardar categoría').click();
+  await q.locator('.ficha[aria-pressed=true]', { hasText: 'Esqueleto' }).waitFor();
+  assert.deepEqual([...p.errores, ...q.errores], []);
+  await p.context().close(); await q.context().close();
+});
+
+test('identifica el color: blanco sobre blanco, foto sin recortar, y vuelve a mirar lo que quedó sin color', async () => {
+  const p = await celular();
+  const blanca = { name: 'b.png', mimeType: 'image/png', buffer: Buffer.from(await p.evaluate(() => {
+    const c = Object.assign(document.createElement('canvas'), { width: 600, height: 600 }), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 600);
+    g.fillStyle = '#fafafa'; g.fillRect(150, 120, 300, 380);
+    g.strokeStyle = '#dcdcdc'; g.lineWidth = 3; g.beginPath(); g.moveTo(200, 200); g.lineTo(260, 480); g.moveTo(380, 180); g.lineTo(340, 470); g.stroke();
+    return c.toDataURL().split(',')[1];
+  }), 'base64') };
+  await p.setInputFiles('#entrada-galeria', blanca);
+  await p.locator('.muestra[aria-pressed=true]', { hasText: 'Blanco' }).waitFor();
+  await p.getByText('Identificado en la foto').waitFor();
+  await boton(p, 'Volver').click();
+  await subir(p); // fondo de cualquier color, sin recortar
+  await p.locator('.muestra[aria-pressed=true]', { hasText: 'Rojo' }).waitFor();
+  await boton(p, 'Verde').click();
+  await p.getByText('Lo elegiste tú.').waitFor();
+  await boton(p, 'Identificar color en la foto').click();
+  await p.locator('.muestra[aria-pressed=true]', { hasText: 'Rojo' }).waitFor();
+
+  // Como si vinieran de la versión anterior, sin color.
+  await p.evaluate(() => new Promise((ok) => {
+    indexedDB.open('kloset').onsuccess = ({ target: { result: b } }) => {
+      const t = b.transaction(['prendas', 'ajustes'], 'readwrite'), s = t.objectStore('prendas');
+      s.getAll().onsuccess = (e) => e.target.result.forEach((x) => s.put({ ...x, color: null }));
+      t.objectStore('ajustes').delete('colores');
+      t.oncomplete = ok;
+    };
+  }));
+  await p.goto(s.url);
+  await p.locator('.prenda', { hasText: 'Rojo' }).waitFor();
+  await p.locator('.prenda', { hasText: 'Blanco' }).waitFor();
   assert.deepEqual(p.errores, []);
   await p.context().close();
 });
