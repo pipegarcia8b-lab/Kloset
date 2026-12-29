@@ -53,6 +53,8 @@ function ganancia(mias, nueva, situaciones) {
       if (!ejemplo || o.puntos > ejemplo.puntos) ejemplo = o;
     }
   }
+  // Un accesorio no cambia el outfit: solo lo acompaña.
+  if (ejemplo && parte === 'accesorio') ejemplo = { ...ejemplo, piezas: [...ejemplo.piezas, nueva] };
   return { outfits: vistos.size, ocasiones, huecos, ejemplo, puntos };
 }
 

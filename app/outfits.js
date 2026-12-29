@@ -6,7 +6,7 @@ export const PARTES = { arriba: 'parte de arriba', abajo: 'parte de abajo', zapa
 /** Desde este puntaje un outfit se considera bueno. */
 export const BUENO = 5;
 
-const NEUTROS = new Set(['negro', 'gris', 'blanco', 'beige', 'cafe', 'azul_oscuro']);
+const NEUTROS = new Set(['negro', 'gris', 'blanco', 'beige', 'cafe', 'azul_oscuro', 'dorado', 'plateado']);
 const FAMILIA = { azul_claro: 'azul', azul: 'azul', verde: 'verde', oliva: 'verde', rojo: 'rojo', vino: 'rojo', rosado: 'rojo', amarillo: 'naranja', naranja: 'naranja', morado: 'morado', fucsia: 'rojo', turquesa: 'verde' };
 const CLAROS = new Set(['blanco', 'beige', 'azul_claro', 'amarillo', 'rosado']);
 const nivel = (p) => TIPOS[p.tipo].nivel;
@@ -70,7 +70,6 @@ export function combinar(prendas, pedido) {
   const { ocasion, clima, fijas = {}, excluir, color } = pedido;
   const hay = (parte) => fijas[parte] ?? prendas.filter((p) => parteDe(p) === parte && sirve(p, parte, pedido) && !excluir?.(p));
   const fija = new Set(Object.values(fijas).flat().map((p) => p.id));
-  const extras = fijas.accesorio?.slice(0, 1) ?? [];
   const usaCapa = !!fijas.capa || (clima === 'frio' && !deportiva(ocasion));
   const capas = usaCapa ? hay('capa') : [];
   const [arribas, abajos, zapatos, completos] = ['arriba', 'abajo', 'zapatos', 'completo'].map(hay);
@@ -99,7 +98,7 @@ export function combinar(prendas, pedido) {
       }
       mejor ??= { piezas: base, puntos: calificar(base, pedido) };
       if (color && !mejor.piezas.some((p) => color.includes(p.color) || color.includes(p.color2))) continue;
-      lista.push({ piezas: [...mejor.piezas, ...extras], puntos: mejor.puntos });
+      lista.push({ piezas: mejor.piezas, puntos: mejor.puntos });
     }
   }
   const faltan = [];
@@ -122,6 +121,36 @@ function azar(texto) {
   return ((x ^ (x >>> 13)) >>> 0) / 4294967296;
 }
 
+// Qué accesorio suma más. Las gafas van con el calor.
+const GUSTO = { reloj: 3, gafas: 2.5, pulsera: 2, collar: 1.5 };
+
+/** Hasta tres accesorios que acompañan un outfit, uno de cada tipo. */
+export function acompanar(piezas, prendas, { ocasion, clima, fijas = {}, excluir }, veces = new Map()) {
+  const pedidos = fijas.accesorio ?? [], ids = new Set(pedidos.map((p) => p.id));
+  const caben = pedidos.length ? pedidos : prendas.filter((p) => parteDe(p) === 'accesorio' && !excluir?.(p));
+  const comunes = piezas[0].ocasiones.filter((o) => piezas.every((p) => p.ocasiones.includes(o)));
+  const antes = fuertes(piezas), formal = Math.max(...piezas.map(nivel)) >= 2.5 || ocasion === 'formal';
+  const metal = (l) => l.find((p) => p.color === 'dorado' || p.color === 'plateado')?.color;
+  const opciones = caben.map((p) => {
+    if (ids.has(p.id)) return { p, v: 10 - (veces.get(p.id) ?? 0) };
+    if (ocasion ? !p.ocasiones.includes(ocasion) : !p.ocasiones.some((o) => comunes.includes(o))) return null;
+    if ((p.tipo === 'gafas' && clima === 'frio') || (p.tipo === 'gorra' && formal)) return null;
+    // Un accesorio no debe meter un color fuerte más si ya hay uno.
+    if (antes.length && fuertes([...piezas, p]).length > antes.length) return null;
+    return { p, v: (GUSTO[p.tipo] ?? 1) - 0.7 * (veces.get(p.id) ?? 0) };
+  }).filter(Boolean).sort((a, b) => b.v - a.v);
+  const salen = [], tipos = new Set();
+  for (const { p } of opciones) {
+    if (salen.length === 3) break;
+    if (tipos.has(p.tipo)) continue;
+    const m = metal(salen);
+    if (!ids.has(p.id) && m && metal([p]) && metal([p]) !== m) continue; // no mezcla dorado con plateado
+    tipos.add(p.tipo);
+    salen.push(p);
+  }
+  return salen;
+}
+
 /** Los mejores outfits, variados: baja el puntaje de las prendas ya mostradas. */
 export function armar(prendas, pedido, { cuantos = 24, semilla = '' } = {}) {
   const { lista, faltan } = combinar(prendas, pedido);
@@ -136,6 +165,7 @@ export function armar(prendas, pedido, { cuantos = 24, semilla = '' } = {}) {
       if (v > mejor) { mejor = v; cual = i; }
     });
     const [o] = quedan.splice(cual, 1);
+    o.piezas = [...o.piezas, ...acompanar(o.piezas, prendas, pedido, veces)];
     for (const p of o.piezas) veces.set(p.id, (veces.get(p.id) ?? 0) + 1);
     salen.push(o);
   }
@@ -146,7 +176,7 @@ export function armar(prendas, pedido, { cuantos = 24, semilla = '' } = {}) {
 export function alternativas(prendas, piezas, vieja, pedido) {
   const parte = parteDe(vieja), resto = piezas.filter((p) => p !== vieja);
   return prendas
-    .filter((p) => parteDe(p) === parte && p.id !== vieja.id && !pedido.excluir?.(p))
+    .filter((p) => parteDe(p) === parte && !piezas.includes(p) && !pedido.excluir?.(p))
     .map((p) => ({ p, v: calificar([...resto, p], pedido) - (sirve(p, parte, pedido) ? 0 : 6) }))
     .sort((a, b) => b.v - a.v).map((x) => x.p);
 }

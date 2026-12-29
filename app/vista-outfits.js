@@ -15,21 +15,25 @@ export const nombreLargo = (p) => `${nombrePrenda(p)}, ${nombreColor(p.color)}`;
 export function fotos(piezas, urls, alTocar) {
   const orden = ['arriba', 'completo', 'abajo', 'capa', 'zapatos', 'accesorio'];
   const lista = [...piezas].sort((a, b) => orden.indexOf(parteDe(a)) - orden.indexOf(parteDe(b)));
-  return h('div', { className: 'conjunto c' + lista.length }, lista.map((p) => {
+  const pieza = (p) => {
     const dentro = p.virtual && !p.url
       ? h('span', { className: 'virtual', style: `--c:${COLORES[p.color].hex}` }, nombrePrenda(p))
       : h('img', { src: p.url ?? urls.get(p.id) ?? '', alt: alTocar ? '' : nombreLargo(p), decoding: 'async' });
     return alTocar
       ? h('button', { type: 'button', className: 'pieza ' + parteDe(p), 'aria-label': `Cambiar ${nombreLargo(p)}`, onclick: () => alTocar(p) }, dentro)
       : h('div', { className: 'pieza ' + parteDe(p) }, dentro);
-  }));
+  };
+  const ropa = lista.filter((p) => parteDe(p) !== 'accesorio'), extras = lista.filter((p) => parteDe(p) === 'accesorio');
+  return h('div', { className: 'fotos' }, h('div', { className: 'conjunto c' + ropa.length }, ropa.map(pieza)),
+    extras.length > 0 && h('div', { className: 'extras' }, extras.map(pieza)));
 }
 
 /** Hoja para escoger una prenda. */
-export function elegir(titulo, prendas, urls, alElegir) {
+export function elegir(titulo, prendas, urls, alElegir, alQuitar) {
   const d = $('#elegir');
   d.replaceChildren(
     h('div', { className: 'titulo-hoja' }, h('h2', {}, titulo), boton('Cerrar', 'texto', () => d.close())),
+    alQuitar ? boton('Quitar del outfit', 'secundario', () => { d.close(); alQuitar(); }) : '',
     h('div', { className: 'mini' }, prendas.map((p) => h('button', { type: 'button', onclick: () => { d.close(); alElegir(p); } },
       h('img', { src: urls.get(p.id) ?? '', alt: '', loading: 'lazy', decoding: 'async' }), h('span', {}, nombreLargo(p))))),
   );
@@ -75,16 +79,18 @@ export function pintarOutfits(nodo, ctx, id) {
   }
 
   function cambiar(o, vieja) {
-    const otras = alternativas(listas, o.piezas, vieja, pedido);
-    if (!otras.length) return avisar(`No tienes otra prenda de ${PARTES[parteDe(vieja)]} para cambiarla.`);
+    const otras = alternativas(listas, o.piezas, vieja, pedido), extra = parteDe(vieja) === 'accesorio';
+    if (!otras.length && !extra) return avisar(`No tienes otra prenda de ${PARTES[parteDe(vieja)]} para cambiarla.`);
     elegir('Cambiar ' + nombreLargo(vieja).toLowerCase(), otras, urls, (p) => {
       o.piezas = o.piezas.map((x) => (x === vieja ? p : x));
       o.puntos = calificar(o.piezas, pedido);
       repintar();
-    });
+    }, extra && (() => { o.piezas = o.piezas.filter((x) => x !== vieja); repintar(); }));
   }
+  const libres = (o) => listas.filter((p) => parteDe(p) === 'accesorio' && !o.piezas.includes(p));
   const tarjeta = (o, conCambio) => h('article', { className: 'outfit' },
     fotos(o.piezas, urls, conCambio && ((p) => cambiar(o, p))),
+    conCambio && libres(o).length > 0 && boton('Agregar accesorio', 'texto mas', () => elegir('Agregar accesorio', libres(o), urls, (p) => { o.piezas = [...o.piezas, p]; repintar(); })),
     h('p', {}, razon(o.piezas), o.piezas.some((p) => p.estado === 'lavando') && ' Tiene una prenda lavando.'),
     boton(estaGuardado(o.piezas) ? (conCambio ? 'Guardado' : 'Quitar') : 'Guardar', 'texto', () => alternar(o.piezas), { 'aria-pressed': conCambio ? String(estaGuardado(o.piezas)) : null }));
 

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { armar, combinar, alternativas, calificar } from '../app/outfits.js';
 import { entender, aPedido } from '../app/pregunta.js';
 import { recomendar, evaluar } from '../app/compras.js';
+import { conAccesoriosNuevos } from '../app/catalogo.js';
+import { linkLimpio } from '../app/vista-deseos.js';
 
 let n = 0;
 const P = (tipo, color, ocasiones = ['trabajo', 'tranquilo'], abrigo = 'fresca', mas = {}) => ({
@@ -92,4 +94,31 @@ test('un clóset grande responde rápido', () => {
   let t = performance.now(); armar(grande, { ocasion: null, clima: 'calor' }); console.log('armar', Math.round(performance.now() - t), 'ms');
   t = performance.now(); recomendar(grande); const ms = performance.now() - t; console.log('recomendar', Math.round(ms), 'ms');
   assert.ok(ms < 1500);
+});
+
+test('accesorios: uno de cada tipo, sin mezclar metales, y solo los de la ocasión', () => {
+  const joyas = [P('reloj', 'plateado'), P('reloj', 'negro'), P('collar', 'dorado'), P('pulsera', 'plateado'), P('gafas', 'negro', ['tranquilo'])];
+  const de = (pedido) => armar([...ropa, ...joyas], pedido).lista.map((o) => o.piezas.filter((p) => joyas.includes(p)));
+  for (const l of de({ ocasion: 'tranquilo', clima: 'calor' })) {
+    assert.ok(l.length > 0 && l.length <= 3);
+    assert.equal(new Set(l.map((p) => p.tipo)).size, l.length);
+    assert.ok(new Set(l.map((p) => p.color).filter((c) => c !== 'negro')).size <= 1);
+  }
+  assert.ok(de({ ocasion: 'trabajo', clima: 'calor' }).flat().every((p) => p.tipo !== 'gafas'));
+  assert.deepEqual(de({ ocasion: 'gimnasio', clima: 'calor' }), [[]]);
+  const pide = (t) => { const r = entender(t); return de({ ocasion: r.ocasion, clima: 'calor', ...aPedido(r, [...ropa, ...joyas]) }); };
+  assert.ok(pide('algo para salir con la cadena dorada').every((l) => l.includes(joyas[2])));
+  assert.ok(pide('para salir sin accesorios').every((l) => !l.length));
+  assert.ok(pide('para salir sin reloj').flat().every((p) => p.tipo !== 'reloj'));
+});
+
+test('los accesorios nuevos se suman a categorías ya editadas, sin repetir', () => {
+  const r = conAccesoriosNuevos({ camiseta: { nombre: 'Camiseta', grupo: 'arriba', nivel: 1 }, t_1: { nombre: 'Relojes', grupo: 'accesorio', nivel: 1 } });
+  assert.deepEqual(Object.keys(r), ['camiseta', 't_1', 'collar', 'pulsera', 'gafas']);
+});
+
+test('links: acepta los de tiendas y rechaza los peligrosos', () => {
+  assert.equal(linkLimpio('Mira esto https://www.tienda.co/x?a=1'), 'https://www.tienda.co/x?a=1');
+  assert.equal(linkLimpio('tienda.com/gafas'), 'https://tienda.com/gafas');
+  for (const x of ['javascript:alert(1)', 'hola', '', null, 'data:text/html,x']) assert.equal(linkLimpio(x), '');
 });

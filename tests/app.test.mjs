@@ -343,3 +343,77 @@ test('identifica el color: blanco sobre blanco, foto sin recortar, y vuelve a mi
   assert.deepEqual(p.errores, []);
   await p.context().close();
 });
+
+test('mi lista: agregar con foto y link, editar, copiar, restaurar y pasar al clóset', async () => {
+  const p = await celular();
+  await p.getByRole('link', { name: 'Comprar' }).click();
+  await boton(p, 'Mi lista (0)').click();
+  await boton(p, 'Agregar a mi lista').click();
+  await boton(p, 'Guardar').click();
+  await p.getByText('Escribe qué quieres comprar.').waitFor();
+  await p.getByLabel('¿Qué quieres comprar?').fill('Gafas de sol');
+  await p.getByLabel('Link de la tienda').fill('javascript:alert(1)');
+  await boton(p, 'Guardar').click();
+  await p.getByText('Ese link no parece válido').waitFor();
+  await p.getByLabel('Link de la tienda').fill('Mira esto https://www.tienda.co/gafas');
+  await p.getByLabel('Precio').fill('120.000');
+  await p.getByLabel('Nota').fill('Negras, para la piscina');
+  await boton(p, 'Agregar foto de ejemplo').click();
+  const [f] = await Promise.all([p.waitForEvent('filechooser'), boton(p, 'Elegir de la galería').click()]);
+  await f.setFiles(await dibujar(p, '#ffffff', '#1b1b1d', 'g.jpg'));
+  await boton(p, 'Cambiar foto').waitFor();
+  assert.equal(await p.getByLabel('¿Qué quieres comprar?').inputValue(), 'Gafas de sol');
+  await p.getByText('Ver con qué combina').click();
+  await boton(p, 'Gafas').click();
+  await boton(p, 'Dorado').waitFor();
+  await boton(p, 'Guardar').click();
+  await boton(p, 'Mi lista (1)').waitFor();
+  const deseo = p.locator('.deseo');
+  assert.match(await deseo.innerText(), /Gafas de sol[\s\S]*120\.000[\s\S]*piscina[\s\S]*Ver en tienda\.co/);
+  assert.equal(await deseo.locator('a.texto').getAttribute('href'), 'https://www.tienda.co/gafas');
+  assert.ok((await pixeles(p, '.deseo img'))[2][0] < 90);
+
+  await p.getByRole('link', { name: 'Ajustes', exact: true }).click();
+  assert.equal(await boton(p, 'Crear copia').isEnabled(), true, 'se puede copiar con solo la lista');
+  await boton(p, 'Crear copia').click();
+  const [d] = await Promise.all([p.waitForEvent('download'), boton(p, 'Descargar al celular').click()]);
+  const copia = join(tmpdir(), `kloset-lista-${process.pid}.txt`);
+  await d.saveAs(copia);
+  const q = await celular();
+  await q.getByRole('link', { name: 'Ajustes', exact: true }).click();
+  await q.setInputFiles('#entrada-copia', copia);
+  await q.getByText('Copia restaurada: 1 de tu lista.').waitFor();
+  await q.reload();
+  await q.getByRole('link', { name: 'Comprar' }).click();
+  await boton(q, 'Mi lista (1)').click();
+  assert.ok((await pixeles(q, '.deseo img'))[2][0] < 90, 'la foto volvió');
+
+  await boton(q, 'Ya la compré').click();
+  await q.getByText('Prenda nueva').waitFor();
+  assert.equal(await q.locator('fieldset', { hasText: 'Abrigo' }).count(), 0, 'un accesorio no lleva abrigo');
+  await boton(q, 'Guardar').click();
+  await boton(q, 'Mi lista (0)').waitFor();
+  await q.getByRole('link', { name: 'Clóset' }).click();
+  await q.locator('.prenda', { hasText: 'Gafas' }).waitFor();
+  assert.deepEqual([...p.errores, ...q.errores], []);
+  await p.context().close(); await q.context().close();
+});
+
+test('accesorios: se registran sin abrigo, acompañan los outfits y se pueden quitar y agregar', async () => {
+  const p = await celular();
+  await prenda(p, '#c42b2f', 'Camiseta'); await prenda(p, '#1f2f56', 'Jean', undefined, 'Media'); await prenda(p, '#8b8d90', 'Tenis');
+  await p.setInputFiles('#entrada-galeria', await dibujar(p, '#ffffff', '#8b8d90', 'r.jpg'));
+  await boton(p, 'Reloj').click();
+  await p.locator('.muestra[aria-pressed=true]', { hasText: 'Plateado' }).waitFor();
+  await boton(p, 'Guardar').click();
+  await p.locator('.prenda', { hasText: 'Reloj' }).waitFor();
+  await p.getByRole('link', { name: 'Outfits' }).click();
+  await p.getByLabel('Cambiar Reloj, plateado').click();
+  await boton(p, 'Quitar del outfit').click();
+  await p.waitForFunction(() => !document.querySelector('.extras'));
+  await boton(p, 'Agregar accesorio').click();
+  await p.locator('#elegir .mini button').click();
+  await p.getByLabel('Cambiar Reloj, plateado').waitFor();
+  assert.deepEqual(p.errores, []);
+  await p.context().close();
+});
