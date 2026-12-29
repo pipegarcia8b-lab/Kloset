@@ -2,6 +2,7 @@
 // su foto adentro. Es .txt porque Android deja compartir .txt a Drive, y .zip no.
 import { TIPOS, tiposLimpios, COLORES, PATRONES, OCASIONES, ocasionesAlDia, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
 import { CLIMAS } from './outfits.js';
+import { linkLimpio } from './vista-deseos.js';
 
 const aDataUrl = (b) => new Promise((ok, mal) => {
   const l = new FileReader();
@@ -10,9 +11,15 @@ const aDataUrl = (b) => new Promise((ok, mal) => {
   l.readAsDataURL(b);
 });
 
-export async function crearCopia(prendas, leerFoto, outfits = []) {
+export async function crearCopia(prendas, leerFoto, outfits = [], deseos = []) {
   const fecha = new Date().toISOString();
-  const partes = [JSON.stringify({ app: 'kloset', formato: 1, fecha, prendas: prendas.length, outfits, tipos: TIPOS }) + '\n'];
+  // Los deseos van en la primera línea: así las versiones anteriores aún leen la copia.
+  const conFotos = [];
+  for (const d of deseos) {
+    const f = d.conFoto ? await leerFoto(d.id) : null;
+    conFotos.push({ ...d, conFoto: !!f?.recorte, imagen: f?.recorte ? await aDataUrl(f.recorte) : null });
+  }
+  const partes = [JSON.stringify({ app: 'kloset', formato: 1, fecha, prendas: prendas.length, outfits, tipos: TIPOS, deseos: conFotos }) + '\n'];
   for (const p of prendas) {
     const f = await leerFoto(p.id);
     const foto = f?.recorte ?? f?.original;
@@ -28,11 +35,28 @@ const una = (v, opciones, siNo = null) => (typeof v === 'string' && Object.hasOw
 const texto = (v) => (typeof v === 'string' ? v.slice(0, 60) : '');
 const numero = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
 
+function aFoto(imagen) {
+  const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(imagen ?? '');
+  return m && new Blob([Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))], { type: m[1] });
+}
+
+function deseoLimpio(d, tipos) {
+  if (typeof d?.id !== 'string' || !/^deseo-[\w-]{8,64}$/.test(d.id) || typeof d.nombre !== 'string' || !d.nombre.trim()) return null;
+  const imagen = aFoto(d.imagen);
+  return {
+    deseo: {
+      id: d.id, creado: numero(d.creado) ?? Date.now(), nombre: d.nombre.slice(0, 80), link: linkLimpio(d.link), precio: numero(d.precio),
+      nota: typeof d.nota === 'string' ? d.nota.slice(0, 500) : '', tipo: una(d.tipo, tipos), color: una(d.color, COLORES),
+      ocasiones: ocasionesAlDia(d.ocasiones), abrigo: una(d.abrigo, ABRIGO, 'fresca'), conFoto: !!imagen, fondoListo: !!d.fondoListo,
+    },
+    foto: imagen && { recorte: imagen, original: null },
+  };
+}
+
 function limpiar(d, tipos) {
   if (typeof d.id !== 'string' || !/^[\w-]{8,64}$/.test(d.id)) return null;
-  const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(d.imagen ?? '');
-  if (!m) return null;
-  const imagen = new Blob([Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))], { type: m[1] });
+  const imagen = aFoto(d.imagen);
+  if (!imagen) return null;
   const pendiente = d.foto === 'pendiente' || d.foto === 'fallo';
   return {
     prenda: {
@@ -65,5 +89,6 @@ export async function leerCopia(archivo) {
   if (resto.length !== cabeza.prendas || resto.includes(null)) throw new Error('La copia está incompleta o dañada. No se cambió nada en tu clóset.');
   // Las categorías que aquí no existen, solo si alguna prenda de la copia las usa.
   const faltan = Object.fromEntries(Object.entries(tipos).filter(([k]) => !TIPOS[k] && resto.some((x) => x.prenda.tipo === k)));
-  return { prendas: resto, tipos: faltan, outfits: (Array.isArray(cabeza.outfits) ? cabeza.outfits : []).map(outfitLimpio).filter(Boolean) };
+  const deseos = (Array.isArray(cabeza.deseos) ? cabeza.deseos : []).map((d) => deseoLimpio(d, { ...TIPOS, ...faltan })).filter(Boolean);
+  return { prendas: resto, tipos: faltan, deseos, outfits: (Array.isArray(cabeza.outfits) ? cabeza.outfits : []).map(outfitLimpio).filter(Boolean) };
 }

@@ -21,7 +21,11 @@ const TIPOS_BASE = {
   botas: { nombre: 'Botas', grupo: 'zapatos', nivel: 2 },
   sandalias: { nombre: 'Sandalias', grupo: 'zapatos', nivel: 1, corta: true },
   gorra: { nombre: 'Gorra', grupo: 'accesorio', nivel: 1 },
-  accesorio: { nombre: 'Accesorio', grupo: 'accesorio', nivel: 1.5 },
+  reloj: { nombre: 'Reloj', grupo: 'accesorio', nivel: 1.5 },
+  collar: { nombre: 'Collar', grupo: 'accesorio', nivel: 1 },
+  pulsera: { nombre: 'Pulsera', grupo: 'accesorio', nivel: 1 },
+  gafas: { nombre: 'Gafas', grupo: 'accesorio', nivel: 1 },
+  accesorio: { nombre: 'Otro accesorio', grupo: 'accesorio', nivel: 1.5 },
 };
 export const GRUPOS = { arriba: 'Parte de arriba', abajo: 'Parte de abajo', zapatos: 'Zapatos', capa: 'Chaqueta o buzo', completo: 'Vestido', accesorio: 'Accesorio' };
 export const ESTILOS = { deportiva: 'Deportiva', casual: 'Casual', arreglada: 'Arreglada' };
@@ -47,6 +51,12 @@ export function ponerTipos(d) {
   if (!Object.keys(r).length) return;
   for (const k of Object.keys(TIPOS)) delete TIPOS[k];
   Object.assign(TIPOS, r);
+}
+/** Categorías guardadas antes de que existieran estos accesorios: los suma, sin repetir nombres. */
+export function conAccesoriosNuevos(d) {
+  const r = tiposLimpios(d), nombres = new Set(Object.values(r).map((t) => sencillo(t.nombre).replace(/(es|s)$/, '')));
+  for (const k of ['reloj', 'collar', 'pulsera', 'gafas']) if (!r[k] && !nombres.has(sencillo(TIPOS_BASE[k].nombre).replace(/(es|s)$/, ''))) r[k] = TIPOS_BASE[k];
+  return r;
 }
 /** Categorías con una más, o con una cambiada si se da su clave. */
 export function conTipo(clave, { nombre, grupo, estilo }) {
@@ -78,7 +88,22 @@ export const COLORES = {
   rosado: { nombre: 'Rosado', hex: '#e7a4b6' },
   fucsia: { nombre: 'Fucsia', hex: '#c2267f' },
   morado: { nombre: 'Morado', hex: '#6d4596' },
+  dorado: { nombre: 'Dorado', hex: '#c9a24b' },
+  plateado: { nombre: 'Plateado', hex: '#b9bdc4' },
 };
+
+const METALES = ['dorado', 'plateado'];
+export const esAccesorio = (p) => TIPOS[p.tipo]?.grupo === 'accesorio';
+/** Los metales solo se ofrecen en accesorios, y ahí van primero. */
+export function coloresPara(p) {
+  const claves = Object.keys(COLORES), orden = esAccesorio(p) ? [...METALES, ...claves.filter((k) => !METALES.includes(k))] : claves.filter((k) => !METALES.includes(k) || k === p.color);
+  return Object.fromEntries(orden.map((k) => [k, COLORES[k]]));
+}
+/** En una foto el metal se ve gris o amarillo: en joyas y relojes se propone como metal. */
+export function colorDeJoya(p) {
+  if (!['reloj', 'collar', 'pulsera'].includes(p.tipo)) return p.color;
+  return { gris: 'plateado', amarillo: 'dorado', beige: 'dorado' }[p.color] ?? p.color;
+}
 
 export const PATRONES = { liso: 'Liso', rayas: 'Rayas', cuadros: 'Cuadros', estampado: 'Estampado' };
 export const OCASIONES = {
@@ -105,7 +130,7 @@ function lab(r, g, b) {
   const z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
-const LABS = Object.entries(COLORES).map(([clave, { hex }]) => [
+const LABS = Object.entries(COLORES).filter(([k]) => !METALES.includes(k)).map(([clave, { hex }]) => [
   clave, lab(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))),
 ]).concat([
   // Tonos que la tela real toma en las fotos: azul casi negro, azul de jean, lila y celeste apagado.

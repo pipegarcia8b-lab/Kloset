@@ -34,5 +34,7 @@ export const borrarPrenda = (id) => tx(['prendas', 'fotos'], 'readwrite', (t) =>
   t.objectStore('fotos').delete(id);
   t.objectStore('prendas').delete(id);
 });
+export const guardarFoto = (id, foto) => tx('fotos', 'readwrite', (t) => t.objectStore('fotos').put({ id, ...foto }));
+export const borrarFoto = (id) => tx('fotos', 'readwrite', (t) => t.objectStore('fotos').delete(id));
 export const leerAjuste = (k) => tx('ajustes', 'readonly', (t) => t.objectStore('ajustes').get(k));
 export const ponerAjuste = (k, v) => tx('ajustes', 'readwrite', (t) => t.objectStore('ajustes').put(v, k));

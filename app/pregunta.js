@@ -9,13 +9,15 @@ const TIPO = [
   [['buzo', 'sueter'], /^(buzos?|sacos?|sueter(es)?|hoodies?)/], [['chaqueta'], /^(chaquetas?|chompas?)/], [['blazer'], /^blazers?/],
   [['jean'], /^(jean(s|es)?|bluyin(es)?)/], [['pantaloneta'], /^(pantalonetas?|bermudas?|shorts?)/], [['pantalon', 'jean'], /^pantalon(es)?/],
   [['falda'], /^faldas?/], [['vestido'], /^vestidos?/], [['tenis'], /^(tenis|zapatillas?|guayos)/], [['zapatos', 'tenis', 'botas'], /^zapatos?/],
-  [['botas'], /^botas?/], [['sandalias'], /^(sandalias?|chanclas?)/], [['gorra'], /^(gorras?|cachuchas?)/],
+  [['botas'], /^botas?/], [['sandalias'], /^(sandalias?|chanclas?)/], [['gorra'], /^(gorras?|cachuchas?)/], [['reloj'], /^reloj(es)?/], [['collar'], /^(collar(es)?|cadenas?)/], [['pulsera'], /^(pulseras?|manillas?)/],
+  [['gafas'], /^(gafas|lentes|anteojos)/], [['accesorio'], /^accesorios?/],
 ];
 const COLOR = [
   [['azul_oscuro'], /^azul(es)? (oscur[oa]s?|marino)/], [['azul_claro'], /^(azul(es)? clar[oa]s?|celestes?)/], [['azul', 'azul_oscuro', 'azul_claro'], /^azul(es)?/],
   [['oliva'], /^(verdes? (oliva|militar)|oliva)/], [['verde', 'oliva'], /^verdes?/], [['negro'], /^negr[oa]s?/], [['gris'], /^gris(es)?/],
   [['blanco'], /^blanc[oa]s?/], [['beige'], /^(beige|crema|hueso)/], [['cafe'], /^(cafes?|marron(es)?)/], [['amarillo'], /^amarill[oa]s?/],
   [['naranja'], /^naranjas?/], [['vino'], /^(vinotinto|vino)/], [['rojo'], /^roj[oa]s?/], [['rosado'], /^(rosad[oa]s?|rosas?)/], [['fucsia'], /^fucsias?/], [['turquesa'], /^(turquesas?|aguamarina)/], [['morado'], /^morad[oa]s?/],
+  [['dorado'], /^(dorad[oa]s?|oro)/], [['plateado'], /^(platead[oa]s?|plata)/],
 ];
 const OCASION = [
   ['gimnasio', /^(gimnasio|gym|entrenar|entreno|pesas|ejercicio)/], ['deporte', /^(deportes?|futbol|partido|cancha|correr|trotar|jugar|microfutbol)/],
@@ -66,13 +68,15 @@ export function entender(texto) {
 /** Convierte lo entendido en prendas reales del clóset. */
 export function aPedido(r, prendas) {
   const fijas = {}, noHay = [];
+  // «Accesorio» a secas vale por todos ellos.
+  const esDe = (l, p) => l.includes(p.tipo) || (l.includes('accesorio') && parteDe(p) === 'accesorio');
   for (const q of r.prendas) {
-    const van = prendas.filter((p) => q.tipos.includes(p.tipo) && (!q.colores.length || q.colores.includes(p.color) || q.colores.includes(p.color2)));
+    const van = prendas.filter((p) => esDe(q.tipos, p) && (!q.colores.length || q.colores.includes(p.color) || q.colores.includes(p.color2)));
     if (!van.length) { noHay.push(q.texto); continue; }
     const parte = parteDe(van[0]);
     fijas[parte] = [...new Set([...(fijas[parte] ?? []), ...van])];
   }
-  const excluir = r.sinTipos.length || r.sinColores.length ? (p) => r.sinTipos.includes(p.tipo) || r.sinColores.includes(p.color) : null;
+  const excluir = r.sinTipos.length || r.sinColores.length ? (p) => esDe(r.sinTipos, p) || r.sinColores.includes(p.color) : null;
   return { fijas, noHay, excluir, color: r.color };
 }
 

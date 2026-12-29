@@ -119,7 +119,7 @@ h3 { margin: 0; font-size: 17px; line-height: 1.3; }
 .outfits > .secundario { width: auto; margin: 16px; }
 .outfit { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; padding: 0 6px 6px 16px; border-top: 1px solid var(--linea); }
 .outfit p { color: var(--suave); font-size: 15px; }
-.outfit .conjunto { grid-column: 1 / -1; margin: 0 -6px 0 -16px; }
+.outfit .fotos { grid-column: 1 / -1; margin: 0 -6px 0 -16px; }
 .conjunto { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: min(44vw, 210px); }
 .conjunto.c3 .abajo { grid-column: 2; grid-row: 1 / 3; }
 .pieza { min-width: 0; min-height: 0; padding: 4px; border: 0; background: #fff; }
@@ -135,7 +135,7 @@ h3 { margin: 0; font-size: 17px; line-height: 1.3; }
 .compra .texto { justify-self: start; padding: 0; }
 .compra-titulo { display: flex; align-items: center; gap: 10px; }
 .punto { flex: none; width: 26px; height: 26px; border: 1px solid #0003; border-radius: 50%; background: var(--c); }
-.compra details > .conjunto { margin-top: 4px; }
+.compra details > .fotos { margin-top: 4px; }
 
 .marco.bajo { height: min(60vw, 32vh, 300px); }
 .veredicto { display: grid; gap: 10px; padding: 18px 16px; border-bottom: 1px solid var(--linea); }
@@ -156,3 +156,19 @@ fieldset > .texto, .formulario > div > .texto { padding: 0; }
 #elegir .error { padding: 0; }
 #elegir .error:empty { display: none; }
 select.lista { min-height: 48px; padding: 0 12px; border: 1px solid #b9bec9; border-radius: 10px; background: #fff; font-weight: 400; }
+
+.extras { display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 8px 4px; }
+.extras .pieza { aspect-ratio: 1; }
+.outfit .mas { grid-column: 1 / -1; justify-self: start; padding: 0; }
+textarea { width: 100%; padding: 11px 12px; border: 1px solid #b9bec9; border-radius: 10px; font: inherit; font-weight: 400; resize: vertical; }
+.suave { color: var(--suave); padding-top: 6px; }
+.deseo { padding: 12px 0 0; border-top: 1px solid var(--linea); }
+.principal + .deseo, .suave + .deseo { margin-top: 10px; }
+.deseo-ficha { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; color: inherit; text-decoration: none; }
+.deseo-ficha img, .sin-foto { width: 96px; height: 96px; object-fit: contain; }
+.sin-foto { display: grid; place-items: center; border-radius: 10px; background: var(--tenue); color: var(--suave); font-size: 13px; }
+.deseo-ficha > span:last-child { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.deseo-ficha small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--suave); font-size: 14px; }
+.deseo .acciones, .compra .acciones { gap: 0 20px; padding: 0; }
+a.texto { display: inline-flex; align-items: center; min-height: 48px; padding: 0; color: var(--acento); font-weight: 600; text-decoration: none; }
+.deseo button.texto { padding: 0; }

@@ -2,7 +2,7 @@
 
 Mi clóset en el celular: fotos de la ropa sobre fondo blanco, outfits, recomendaciones de compra y copia de seguridad. Es una app web instalable que funciona sin internet.
 
-La ropa, las fotos y los datos personales se guardan solo en el celular (IndexedDB). **Este repositorio es público: lleva código, nunca fotos ni copias.**
+La ropa, las fotos, la lista de compras y los datos personales se guardan solo en el celular (IndexedDB). **Este repositorio es público: lleva código, nunca fotos ni copias.**
 
 ## Publicar
 

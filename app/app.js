@@ -1,4 +1,4 @@
-import { TIPOS, ponerTipos, COLORES, PATRONES, OCASIONES, ocasionesAlDia, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
+import { TIPOS, ponerTipos, conAccesoriosNuevos, coloresPara, colorDeJoya, esAccesorio, COLORES, PATRONES, OCASIONES, ocasionesAlDia, ABRIGO, AJUSTE, ESTADOS } from './catalogo.js';
 import * as base from './base.js';
 import { quitarFondo, borrarModelosViejos, achicar, acomodar, girar, colorCentro, identificarColor } from './recorte.js';
 import { crearCopia, leerCopia } from './copia.js';
@@ -6,7 +6,8 @@ import { $, h, boton, avisar } from './ui.js';
 import { claveDe, completa } from './outfits.js';
 import { pintarOutfits } from './vista-outfits.js';
 import { pintarCategorias, editarCategoria } from './vista-categorias.js';
-import { pintarComprar, pintarEvaluar, empezarEvaluar, soltarEvaluada } from './vista-comprar.js';
+import { pintarDeseo, soltarBorrador } from './vista-deseos.js';
+import { pintarComprar, pintarEvaluar, soltarEvaluada, abrirLista } from './vista-comprar.js';
 
 const closet = $('#vista-closet'), otra = $('#vista-otra');
 const SEMANA = 7 * 24 * 3600 * 1000;
@@ -16,7 +17,7 @@ const prendas = new Map();
 const urls = new Map(); // id -> URL de la foto que se muestra
 const avances = new Map(); // id -> texto de avance del recorte
 const filtro = { tipo: '', color: '', ocasion: '', estado: '' };
-const ajustes = { ultimaCopia: null, cambio: null, clima: 'calor', outfits: [], descartes: [], tipos: null, colores: 1 };
+const ajustes = { ultimaCopia: null, cambio: null, clima: 'calor', outfits: [], descartes: [], tipos: null, colores: 1, deseos: [], conJoyas: false };
 let version = 0; // sube cuando cambia la ropa, para volver a armar los outfits
 let instalar = null;
 let copiaLista = null;
@@ -36,8 +37,24 @@ async function guardarTipos(tipos) {
   copiaLista = null;
   await ajustar('cambio', Date.now());
 }
+/** Guarda un deseo (nuevo o cambiado) o quita el del id dado. */
+async function guardarDeseo(d, quitar, foto) {
+  if (foto) { await base.guardarFoto(d.id, { recorte: foto.recorte, original: null }); ponerUrl(d.id, foto); }
+  const id = d?.id ?? quitar, hay = ajustes.deseos.some((x) => x.id === id);
+  await ajustar('deseos', !d ? ajustes.deseos.filter((x) => x.id !== id) : hay ? ajustes.deseos.map((x) => (x.id === id ? d : x)) : [d, ...ajustes.deseos]);
+  if (!d) { await base.borrarFoto(id); ponerUrl(id, null); }
+  copiaLista = null;
+  await ajustar('cambio', Date.now());
+}
+/** Pasa un deseo comprado al clóset, con su foto de ejemplo. */
+async function deseoComprado(d) {
+  const { recorte } = await base.leerFoto(d.id);
+  await comprada({ foto: { recorte, original: null, fondoListo: d.fondoListo, color2: null }, tipo: TIPOS[d.tipo] ? d.tipo : null, color: d.color, colorTocado: !!d.color, patron: 'liso', ocasiones: d.ocasiones, abrigo: d.abrigo }, d.precio);
+  await guardarDeseo(null, d.id);
+}
+function verLista() { abrirLista(); if (history.state?.interna) history.back(); else location.replace('#/comprar'); }
 const ctx = {
-  prendas, urls, ajustes, ajustar, guardar, guardarOutfits, guardarTipos, grupo, pedirFoto, comprada, volver, version: () => version,
+  prendas, urls, ajustes, ajustar, guardar, guardarOutfits, guardarTipos, guardarDeseo, deseoComprado, verLista, confirmar, grupo, pedirFoto, comprada, volver, version: () => version,
 };
 
 function ponerUrl(id, foto) {
@@ -71,47 +88,49 @@ for (const b of document.querySelectorAll('#confirmar button')) b.onclick = () =
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', (e) => { if (e.target === d) d.close('no'); });
 
 // ---------- Agregar ----------
-let paraEvaluar = false; // la próxima foto es de una prenda que está en la tienda
-function pedirFoto(evaluar = true) {
-  paraEvaluar = evaluar;
-  $('#hoja h2').textContent = evaluar ? '¿Me la llevo?' : 'Agregar prenda';
+let alLlegarFoto = null; // quién espera la próxima foto; si nadie, es una prenda del clóset
+function pedirFoto(titulo = 'Agregar prenda', alLlegar = null) {
+  alLlegarFoto = alLlegar;
+  $('#hoja h2').textContent = titulo;
   $('#hoja').showModal();
 }
-$('#agregar').onclick = () => pedirFoto(false);
+$('#agregar').onclick = () => pedirFoto();
 $('#con-camara').onclick = () => { $('#hoja').close(); $('#entrada-camara').click(); };
 $('#con-galeria').onclick = () => { $('#hoja').close(); $('#entrada-galeria').click(); };
 for (const entrada of [$('#entrada-camara'), $('#entrada-galeria')]) {
   entrada.onchange = async () => {
     const archivos = [...entrada.files];
     entrada.value = '';
-    if (paraEvaluar) return evaluarFoto(archivos[0]);
+    if (alLlegarFoto) return fotoSuelta(archivos[0], alLlegarFoto);
     await agregar(archivos);
   };
 }
 
-async function evaluarFoto(archivo) {
+/** Prepara una foto que no es, todavía, de una prenda del clóset. */
+async function fotoSuelta(archivo, alLlegar) {
   if (!archivo) return;
+  let foto;
   try {
     const original = await achicar(archivo);
-    const foto = await acomodar(original);
-    empezarEvaluar({ ...foto, original, color: foto.color ?? await colorCentro(original) });
+    foto = { ...await acomodar(original), original };
+    foto.color ??= await colorCentro(original);
   } catch (e) { console.warn(e); return avisar('No se pudo abrir esa foto. Prueba con otra.'); }
-  if (location.hash === '#/evaluar') pintar(); else location.hash = '#/evaluar';
+  alLlegar(foto);
 }
 
 /** Pasa al clóset la prenda evaluada, con lo que ya se marcó. */
-async function comprada({ foto, tipo, color, colorTocado, patron, ocasiones, abrigo }) {
+async function comprada({ foto, tipo, color, colorTocado, patron, ocasiones, abrigo }, precio = null) {
   const p = {
     id: crypto.randomUUID(), creada: Date.now(), actualizada: 0, borrador: true, revisar: false,
     foto: 'entera', fondoListo: foto.fondoListo, intentos: 0,
     tipo, color, color2: foto.fondoListo && !colorTocado ? foto.color2 : null, colorTocado, patron, abrigo, ajuste: null, ocasiones: [...ocasiones],
-    estado: 'disponible', marca: '', talla: '', precio: null, usos: 0, ultimoUso: null,
+    estado: 'disponible', marca: '', talla: '', precio, usos: 0, ultimoUso: null,
   };
   await guardar(p, { recorte: foto.recorte, original: foto.original });
   prendas.set(p.id, p);
   soltarEvaluada();
   avisar('Agregada. Revisa los datos y toca «Guardar».');
-  location.replace('#/prenda/' + p.id);
+  if (ruta().vista === 'evaluar') location.replace('#/prenda/' + p.id); else location.hash = '#/prenda/' + p.id;
 }
 
 async function agregar(archivos) {
@@ -356,11 +375,27 @@ function pintarFoto(id) {
   }
 }
 
+/** Los accesorios no llevan abrigo y tienen colores de metal: la ficha se vuelve a pintar. */
+function alCambiarTipo(p, id) {
+  if (esAccesorio(p)) {
+    p.abrigo = 'fresca';
+    p.ajuste = null;
+    if (!p.colorTocado) p.color = colorDeJoya(p);
+  }
+  setTimeout(() => {
+    if (ruta().id !== id) return;
+    const y = scrollY;
+    pintarPrenda(id);
+    scrollTo(0, y);
+  });
+}
+
 function pintarPrenda(id) {
   const p = prendas.get(id);
   if (!p) return location.replace('#/');
   const nueva = p.borrador;
-  const color = grupo('Color principal', COLORES, p, 'color', { muestra: true, alCambiar: () => { p.colorTocado = true; pintarNota(); } });
+  const extra = esAccesorio(p);
+  const color = grupo('Color principal', coloresPara(p), p, 'color', { muestra: true, alCambiar: () => { p.colorTocado = true; pintarNota(); } });
   const notaColor = h('p', { className: 'ayuda' });
   const pintarNota = () => { notaColor.textContent = !p.color ? '' : p.colorTocado ? 'Lo elegiste tú.' : 'Identificado en la foto. Si no es, toca el correcto.'; };
   const identificar = boton('Identificar color en la foto', 'texto', async () => {
@@ -368,6 +403,7 @@ function pintarPrenda(id) {
     try {
       const f = await base.leerFoto(id);
       Object.assign(p, await identificarColor(f.recorte ?? f.original), { colorTocado: false });
+      p.color = colorDeJoya(p);
       color.pintar(); color2.pintar(); pintarNota();
       await guardar(p);
       avisar(`Color identificado: ${COLORES[p.color].nombre.toLowerCase()}.`);
@@ -384,8 +420,9 @@ function pintarPrenda(id) {
     h('div', { className: 'foto', 'data-id': id }),
     h('div', { className: 'formulario' },
       completa(p) && p.estado === 'disponible' && h('a', { className: 'secundario', href: '#/outfits/' + id }, 'Ver outfits con esta prenda'),
-      h('div', {}, grupo('Tipo', TIPOS, p, 'tipo').nodo, boton('Agregar otra categoría', 'texto', () => editarCategoria(ctx, undefined, async (k) => {
+      h('div', {}, grupo('Tipo', TIPOS, p, 'tipo', { alCambiar: () => alCambiarTipo(p, id) }).nodo, boton('Agregar otra categoría', 'texto', () => editarCategoria(ctx, undefined, async (k) => {
         p.tipo = k;
+        alCambiarTipo(p, id);
         await guardar(p);
         const y = scrollY;
         pintarPrenda(id);
@@ -393,11 +430,11 @@ function pintarPrenda(id) {
       }))),
       color.nodo,
       grupo('Ocasión', OCASIONES, p, 'ocasiones', { varias: true }).nodo,
-      grupo('Abrigo', ABRIGO, p, 'abrigo').nodo,
+      !extra && grupo('Abrigo', ABRIGO, p, 'abrigo').nodo,
       h('details', { open: !nueva }, h('summary', {}, 'Más detalles (opcional)'),
         color2.nodo,
         grupo('Estampado', PATRONES, p, 'patron').nodo,
-        grupo('Cómo queda', AJUSTE, p, 'ajuste', { quitar: true }).nodo,
+        !extra && grupo('Cómo queda', AJUSTE, p, 'ajuste', { quitar: true }).nodo,
         campo('Marca', p, 'marca'), campo('Talla', p, 'talla'), campo('Precio', p, 'precio', { inputMode: 'numeric' })),
       !nueva && grupo('Estado', ESTADOS, p, 'estado').nodo,
       boton('Eliminar prenda', 'texto rojo', async () => {
@@ -456,9 +493,9 @@ async function pintarAjustes() {
       boton('Crear copia', 'principal', async (e) => {
         e.target.disabled = true;
         e.target.textContent = 'Creando la copia';
-        try { copiaLista = await crearCopia([...prendas.values()], base.leerFoto, ajustes.outfits); } catch (x) { console.warn(x); avisar('No se pudo crear la copia. Intenta de nuevo.'); }
+        try { copiaLista = await crearCopia([...prendas.values()], base.leerFoto, ajustes.outfits, ajustes.deseos); } catch (x) { console.warn(x); avisar('No se pudo crear la copia. Intenta de nuevo.'); }
         pintarCopia();
-      }, { disabled: !prendas.size })]));
+      }, { disabled: !prendas.size && !ajustes.deseos.length })]));
   };
   async function copiaHecha() {
     await ajustar('ultimaCopia', Date.now());
@@ -495,9 +532,9 @@ async function pintarAjustes() {
 async function restaurar(archivo) {
   let copia;
   try { copia = await leerCopia(archivo); } catch (e) { return avisar(e.message); }
-  const { outfits, tipos } = copia;
+  const { outfits, tipos, deseos } = copia;
   copia = copia.prendas;
-  let n = 0, conjuntos = 0;
+  let n = 0, conjuntos = 0, quiere = 0;
   try {
     if (Object.keys(tipos).length) await guardarTipos({ ...TIPOS, ...tipos });
     for (const { prenda, foto } of copia) {
@@ -509,6 +546,11 @@ async function restaurar(archivo) {
       if (prenda.foto === 'pendiente') encolar(prenda);
       n++;
     }
+    for (const { deseo, foto } of deseos.reverse()) {
+      if (ajustes.deseos.some((x) => x.id === deseo.id)) continue;
+      await guardarDeseo(deseo, null, foto);
+      quiere++;
+    }
     const ya = new Set(ajustes.outfits.map((o) => claveDe(o.piezas)));
     const nuevos = outfits.filter((o) => !ya.has(claveDe(o.piezas)) && o.piezas.every((x) => prendas.has(x)));
     conjuntos = nuevos.length;
@@ -516,8 +558,8 @@ async function restaurar(archivo) {
   } catch { avisar(`Se restauraron ${n} de ${copia.length} prendas. Libera espacio y repite.`); return; }
   copiaLista = null;
   version++;
-  if (n || conjuntos) await ajustar('cambio', Date.now());
-  avisar(n || conjuntos ? `Copia restaurada: ${[n && (n === 1 ? '1 prenda' : n + ' prendas'), conjuntos && (conjuntos === 1 ? '1 outfit' : conjuntos + ' outfits')].filter(Boolean).join(' y ')}.` : 'Tu clóset ya tenía todo lo de esa copia.');
+  if (n || conjuntos || quiere) await ajustar('cambio', Date.now());
+  avisar(n || conjuntos || quiere ? `Copia restaurada: ${[n && (n === 1 ? '1 prenda' : n + ' prendas'), conjuntos && (conjuntos === 1 ? '1 outfit' : conjuntos + ' outfits'), quiere && `${quiere} de tu lista`].filter(Boolean).join(' y ')}.` : 'Tu clóset ya tenía todo lo de esa copia.');
   if (n) location.hash = '#/';
 }
 
@@ -539,7 +581,7 @@ let alturaCloset = 0, listo = false;
 
 function ruta() {
   const [, vista, id] = location.hash.split('/');
-  return { vista: ['prenda', 'ajustes', 'outfits', 'comprar', 'evaluar', 'categorias'].includes(vista) ? vista : 'closet', id };
+  return { vista: ['prenda', 'ajustes', 'outfits', 'comprar', 'evaluar', 'categorias', 'deseo'].includes(vista) ? vista : 'closet', id };
 }
 
 function pintar() {
@@ -548,7 +590,8 @@ function pintar() {
   closet.hidden = vista !== 'closet';
   otra.hidden = vista === 'closet';
   refrescarOpciones = null;
-  $('#barra').hidden = ['prenda', 'evaluar', 'categorias'].includes(vista);
+  $('#barra').hidden = ['prenda', 'evaluar', 'categorias', 'deseo'].includes(vista);
+  if (vista !== 'deseo') soltarBorrador();
   if (vista !== 'evaluar' && vista !== 'prenda') soltarEvaluada();
   for (const a of document.querySelectorAll('#barra a')) {
     if (a.dataset.ruta === vista) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -557,7 +600,7 @@ function pintar() {
   scrollTo(0, 0);
   ({
     prenda: () => pintarPrenda(id), ajustes: pintarAjustes, outfits: () => pintarOutfits(otra, ctx, id),
-    comprar: () => pintarComprar(otra, ctx), evaluar: () => pintarEvaluar(otra, ctx), categorias: () => pintarCategorias(otra, ctx),
+    comprar: () => pintarComprar(otra, ctx), evaluar: () => pintarEvaluar(otra, ctx), categorias: () => pintarCategorias(otra, ctx), deseo: () => pintarDeseo(otra, ctx, id),
   })[vista]();
 }
 addEventListener('hashchange', () => {
@@ -571,7 +614,7 @@ async function mejorarColores() {
     if (p.colorTocado || (p.color && !p.borrador) || p.foto === 'pendiente') continue;
     const f = await base.leerFoto(p.id), c = await identificarColor(f.recorte ?? f.original).catch(() => null);
     if (!c || p.colorTocado || !prendas.has(p.id) || (c.color === p.color && c.color2 === p.color2)) continue;
-    await guardar(Object.assign(p, c));
+    await guardar(Object.assign(p, c, { color: colorDeJoya({ ...p, ...c }) }));
     pintarFoto(p.id);
     refrescarOpciones?.(p.id);
   }
@@ -592,10 +635,15 @@ async function iniciar() {
     } catch (e) { console.warn('Sin modo sin conexión:', e); }
   }
   for (const k of Object.keys(ajustes)) ajustes[k] = (await base.leerAjuste(k)) ?? ajustes[k];
+  if (!ajustes.conJoyas) {
+    if (ajustes.tipos) await ajustar('tipos', conAccesoriosNuevos(ajustes.tipos));
+    await ajustar('conJoyas', true);
+  }
   if (ajustes.tipos) ponerTipos(ajustes.tipos);
   borrarModelosViejos().catch(() => {});
   for (const p of await base.leerPrendas()) prendas.set(p.id, { ...p, ocasiones: ocasionesAlDia(p.ocasiones) });
   await Promise.all([...prendas.keys()].map(async (id) => ponerUrl(id, await base.leerFoto(id))));
+  await Promise.all(ajustes.deseos.filter((d) => d.conFoto).map(async (d) => ponerUrl(d.id, await base.leerFoto(d.id))));
   for (const p of prendas.values()) {
     if (p.foto !== 'pendiente') continue;
     if (p.intentos >= 2) { p.foto = 'fallo'; p.error = 'motor'; await base.guardarPrenda(p); } else encolar(p);
