@@ -14,6 +14,10 @@ En GitHub: *Settings → Pages → Deploy from a branch → `main` → `/ (root)
 - `npm test` la prueba en un celular simulado (antes, `npm install` y `npx playwright install chromium`).
 - Después de cambiar cualquier archivo de la app, corre `npm run version-sw`: así los celulares reciben la versión nueva.
 
+## Versión de prueba
+
+`prueba/` es una copia de la app con otro diseño, para comparar. Se abre en `…/Kloset/prueba/`, con su propia base de datos, cachés y service worker, así que no toca el clóset real. El diseño está explicado en `prueba/SISTEMA.md`. Después de cambiarla, corre `node prueba/version.mjs`. Para quitarla, borra la carpeta y `tests/prueba.test.mjs`.
+
 ## Partes
 
 - `app/app.js`: pantallas. `app/base.js`: base de datos. `app/copia.js`: copia y restauración. `app/catalogo.js`: tipos, colores y demás opciones.

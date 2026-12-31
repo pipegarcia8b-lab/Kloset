@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const raiz = fileURLToPath(new URL('../', import.meta.url));
 const TIPOS = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png',
   '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.onnx': 'application/octet-stream',
 };
 
@@ -14,7 +14,7 @@ export async function servir(puerto = 0) {
   const s = createServer(async (req, res) => {
     const ruta = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (!ruta.startsWith('/kloset/')) return res.writeHead(404).end();
-    const archivo = ruta.slice(8) || 'index.html';
+    const archivo = ruta.slice(8).replace(/(^|\/)$/, '$1index.html');
     try {
       const datos = await readFile(raiz + archivo);
       res.writeHead(200, { 'content-type': TIPOS[extname(archivo)] ?? 'text/plain', 'content-length': datos.length }).end(datos);
