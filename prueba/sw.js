@@ -1,7 +1,7 @@
 // Service worker de la versión de prueba: solo maneja /prueba/ y sus propias cachés.
 // Deja la app disponible sin internet y activa los varios núcleos del quitafondos.
 // VERSION la escribe prueba/version.mjs: cambia cuando cambia algún archivo.
-const VERSION = 'cf68be8fdd';
+const VERSION = '872ef399f6';
 const ARCHIVOS = [
   './', 'manifest.webmanifest',
   'app/kloset.js', 'app/app.js', 'app/base.js', 'app/catalogo.js', 'app/copia.js', 'app/estilo.css', 'app/iconos.js', 'app/recorte.js', 'app/ui.js', 'app/outfits.js', 'app/pregunta.js', 'app/compras.js', 'app/vista-outfits.js', 'app/vista-comprar.js', 'app/vista-deseos.js', 'app/vista-categorias.js', 'app/recorte-worker.js',
